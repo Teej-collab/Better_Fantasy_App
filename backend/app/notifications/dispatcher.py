@@ -159,11 +159,11 @@ def in_league(payload: dict, league_id: int | None, *, league_wide: bool = False
     return {**payload, "data": data}
 
 
-def in_leagues(payload: dict, league_ids: list[int]) -> dict:
+def in_leagues(payload: dict, league_ids: list[int], *, league_wide: bool = False) -> dict:
     """For a push about a player you might roster in several leagues
     (injury news, 2026-11-26): it goes out unless every one of those
     leagues is muted. The tap still switches to the first."""
-    payload = in_league(payload, league_ids[0] if league_ids else None)
+    payload = in_league(payload, league_ids[0] if league_ids else None, league_wide=league_wide)
     if len(league_ids) > 1:
         payload = {**payload, "data": {**payload["data"], "league_ids": list(league_ids)}}
     return payload

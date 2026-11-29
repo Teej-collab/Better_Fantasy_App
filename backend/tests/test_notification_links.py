@@ -47,6 +47,7 @@ _SAMPLES = {
     "guillotine_cut": lambda f: f("Team", 9, 61.2, 5),
     "held_player_updates": lambda f: f([{"title": "a"}, {"title": "b"}]),
     "inactive_starter": lambda f: f("P", "1:00 PM", "t"),
+    "inactives_digest": lambda f: f("Early-game", [{"sleeper_player_id": "1", "full_name": "P", "position": "WR", "pro_team": "CIN"}], set(), "t", "2026-11-29T18:00:00+00:00"),
     "injury_in_game": lambda f: f("P", "left", 12, "t"),
     "injury_update": lambda f: f("P", "downgrade", "Out", "Questionable", "Knee", None, "t", "4034"),
     "join_request": lambda f: f("A", "League"),

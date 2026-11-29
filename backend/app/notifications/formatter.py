@@ -512,6 +512,24 @@ def inactive_starter(player_name: str, kickoff: str, tag: str) -> dict:
     )
 
 
+def inactives_digest(label: str, players: list[dict], starting: set[str], tag: str, expires: str) -> dict:
+    """Everyone's roundup of the big names sitting out a game window
+    (app/notifications/inactives.py, 2026-11-29). `players` are
+    {sleeper_player_id, full_name, position, pro_team}, biggest first;
+    a recipient's own starters are marked."""
+    lines = [
+        f"• {p['full_name']} ({' '.join(x for x in (p['pro_team'], p['position']) if x)})"
+        + (" · your starter" if p["sleeper_player_id"] in starting else "")
+        for p in players[:DIGEST_LINES]
+    ]
+    if len(players) > DIGEST_LINES:
+        lines.append(f"+{len(players) - DIGEST_LINES} more")
+    return _payload(f"🏈 {label} inactives", "\n".join(lines), "/team", "inactives_digest", tag, extra={"expires": expires})
+
+
+DIGEST_LINES = 6
+
+
 def close_game(title: str, body: str, matchup_id: int) -> dict:
     return _payload(title, body, _matchup_url(matchup_id), "close_game", f"close-{matchup_id}")
 
