@@ -52,3 +52,29 @@ async def notify_chug_cheered(conn, league_id: int, chug_id: int, chugger_owner_
             await dispatcher.send_to_owner(conn, chugger_owner_id, payload)
     except Exception:
         logger.exception("Chug-cheered push failed (chug_id=%s owner_id=%s)", chug_id, chugger_owner_id)
+
+
+async def notify_record_review(
+    conn, league_id: int, chug_id: int, owner_name: str, seconds: float, record_name: str, record_seconds: float,
+) -> None:
+    """Asks the league's commissioners to check a chug that beat the
+    league record (app/domain/chug_record.py). About their job, not
+    league chatter, so not league_wide."""
+    try:
+        rows = await conn.fetch(
+            """
+            SELECT DISTINCT ou.owner_id FROM league_members lm
+            JOIN owner_users ou ON ou.user_id = lm.user_id
+            WHERE lm.league_id = $1 AND lm.role = 'commissioner'
+            """,
+            league_id,
+        )
+        payload = dispatcher.in_league(
+            formatter.chug_record_review(owner_name, seconds, record_name, record_seconds, chug_id), league_id
+        )
+        for row in rows:
+            prefs = await preferences_queries.get_preferences(conn, row["owner_id"])
+            if prefs["push_enabled"]:
+                await dispatcher.send_to_owner(conn, row["owner_id"], payload)
+    except Exception:
+        logger.exception("Chug record-review push failed (chug_id=%s)", chug_id)

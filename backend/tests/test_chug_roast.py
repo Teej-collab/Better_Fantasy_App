@@ -61,8 +61,8 @@ async def test_gather_facts_uses_only_real_numbers(pool):
     assert "Final grade: 4.69/10 (time 5.33/10, smoothness 5.6/10, hype 1.7/10)" in facts
     assert "owed 2 before, 1 still owed" in facts
     assert "$30 in unpaid chug fines" in facts
-    assert "previous fastest 6.10s" in facts  # excludes this chug itself
-    assert "Roast b, 2.40s" in facts
+    assert "previous fastest 6.10s — this chug did NOT beat their personal best" in facts  # excludes this chug itself
+    assert "League record, all seasons (before this one): Roast b, 2.40s — this chug did NOT beat" in facts
     assert "commissioner had to upload" in facts
 
 
@@ -139,3 +139,14 @@ async def test_upload_saves_and_returns_the_roast_and_feed_shows_it(pool, monkey
         assert next(c for c in feed if c["id"] == body["id"])["roast"] == body["roast"]
     finally:
         await _cleanup(pool)
+
+
+def test_records_need_a_clear_margin():
+    # Times land within about a second of the truth, so a few tenths
+    # faster is a tie, not a new record (Niko's report).
+    assert chug_roast._versus(3.9, 4.35, "the league record") == (
+        "too close to call against the league record (within the camera's one-second accuracy), so it did NOT beat it"
+    )
+    assert chug_roast._versus(5.2, 4.35, "the league record").startswith("too close to call")
+    assert chug_roast._versus(3.2, 4.35, "the league record") == "this chug beat the league record"
+    assert chug_roast._versus(6.0, 4.35, "the league record") == "this chug did NOT beat the league record"

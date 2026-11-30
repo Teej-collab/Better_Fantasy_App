@@ -7,6 +7,7 @@ import { getChugVideoUrl, type ChugFeedEntry } from "@/lib/api";
 import { ANTON, ELITE, EliteCard, EliteLabel, Hex, SATISFY } from "@/components/elite/Elite";
 import { ReadMore } from "@/components/elite/ReadMore";
 import { ChugCheers } from "@/components/ChugCheers";
+import { ChugRecordReview } from "@/components/ChugRecordReview";
 
 // The Chug Board's live parts (elite pass, 2026-10-31): what you owe as
 // a lit cell with the countdown to Monday Night kickoff, and the recent
@@ -97,7 +98,7 @@ function HypeBars({ detail }: { detail: { self_roast: number; comedy: number; co
   );
 }
 
-function ChugCard({ chug, lit, focused }: { chug: ChugFeedEntry; lit: boolean; focused?: boolean }) {
+function ChugCard({ chug, lit, focused, canManage }: { chug: ChugFeedEntry; lit: boolean; focused?: boolean; canManage: boolean }) {
   const [open, setOpen] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -133,7 +134,13 @@ function ChugCard({ chug, lit, focused }: { chug: ChugFeedEntry; lit: boolean; f
               {chug.owner_name}
             </Link>
             <p className="text-xs" style={{ color: ELITE.soft }}>
-              {[chug.week !== null ? `Week ${chug.week}` : null, chug.has_video ? null : "no video"].filter(Boolean).join(" · ")}
+              {[
+                chug.week !== null ? `Week ${chug.week}` : null,
+                chug.seconds != null ? `${chug.seconds.toFixed(2)}s` : null,
+                chug.has_video ? null : "no video",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           </div>
           {chug.has_video && (
@@ -166,6 +173,7 @@ function ChugCard({ chug, lit, focused }: { chug: ChugFeedEntry; lit: boolean; f
         )}
         {chug.hype_detail && <HypeBars detail={chug.hype_detail} />}
         {chug.roast && <ReadMore text={chug.roast} more="Read the whole roast" className="text-sm leading-relaxed text-[#f5f4ec]/85" />}
+        <ChugRecordReview chug={chug} canManage={canManage} />
         <ChugCheers chug={chug} />
         <ShareButton shareRef={{ kind: "chug", chug_id: chug.id }} title={`${chug.owner_name}'s chug · ${chug.final_score}/10`} />
       </EliteCard>
@@ -176,7 +184,15 @@ function ChugCard({ chug, lit, focused }: { chug: ChugFeedEntry; lit: boolean; f
 const SHOWN = 4;
 
 // focusId (?chug=, a chug's push) opens the list on that chug.
-export function EliteChugFeed({ chugs, focusId = null }: { chugs: ChugFeedEntry[]; focusId?: number | null }) {
+export function EliteChugFeed({
+  chugs,
+  focusId = null,
+  canManage = false,
+}: {
+  chugs: ChugFeedEntry[];
+  focusId?: number | null;
+  canManage?: boolean;
+}) {
   const [all, setAll] = useState(() => chugs.findIndex((c) => c.id === focusId) >= SHOWN);
   useEffect(() => {
     if (focusId) document.getElementById(`chug-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -189,7 +205,7 @@ export function EliteChugFeed({ chugs, focusId = null }: { chugs: ChugFeedEntry[
       <EliteLabel>Recent Chugs</EliteLabel>
       <ol className="flex flex-col gap-3">
         {shown.map((c) => (
-          <ChugCard key={c.id} chug={c} lit={c.final_score === best} focused={c.id === focusId} />
+          <ChugCard key={c.id} chug={c} lit={c.final_score === best} focused={c.id === focusId} canManage={canManage} />
         ))}
       </ol>
       {chugs.length > SHOWN && (

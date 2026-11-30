@@ -108,6 +108,7 @@ export default function ChugScreen() {
           <RecentChugs
             chugs={feed.data!}
             focusId={focusId}
+            isCommissioner={isCommissioner}
             // After this layout pass, so the section's own position is in.
             onFocusLayout={(y) => setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(chugsY.current + y - 12, 0), animated: true }), 50)}
           />
@@ -442,7 +443,12 @@ function LeaderboardRow(props: { row: ChugLeaderboardRow; divided: boolean; isCo
 // ChugFeed.
 const CHUGS_SHOWN = 4;
 
-function RecentChugs(props: { chugs: ChugFeedEntry[]; focusId: number | null; onFocusLayout: (y: number) => void }) {
+function RecentChugs(props: {
+  chugs: ChugFeedEntry[];
+  focusId: number | null;
+  isCommissioner: boolean;
+  onFocusLayout: (y: number) => void;
+}) {
   const { chugs, focusId } = props;
   const [all, setAll] = useState(() => chugs.findIndex((c) => c.id === focusId) >= CHUGS_SHOWN);
   const scrolled = useRef(false);
@@ -463,7 +469,7 @@ function RecentChugs(props: { chugs: ChugFeedEntry[]; focusId: number | null; on
                 }
               : undefined
           }>
-          <ChugCard chug={c} lit={c.final_score === best} focused={c.id === focusId} />
+          <ChugCard chug={c} lit={c.final_score === best} focused={c.id === focusId} isCommissioner={props.isCommissioner} />
         </View>
       ))}
       {chugs.length > CHUGS_SHOWN && (
@@ -485,7 +491,7 @@ function RecentChugs(props: { chugs: ChugFeedEntry[]; focusId: number | null; on
 // One graded chug: its score in a cell, the quote, the hype grade and the
 // roast. Play opens the video (a short-lived signed URL from GET
 // /chug/{id}/video).
-function ChugCard({ chug, lit, focused }: { chug: ChugFeedEntry; lit: boolean; focused?: boolean }) {
+function ChugCard({ chug, lit, focused, isCommissioner }: { chug: ChugFeedEntry; lit: boolean; focused?: boolean; isCommissioner: boolean }) {
   const [open, setOpen] = useState(false);
   const [readAll, setReadAll] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -515,7 +521,11 @@ function ChugCard({ chug, lit, focused }: { chug: ChugFeedEntry; lit: boolean; f
         </Hex>
         <View style={styles.flex}>
           <Text style={eliteText.name}>{chug.owner_name}</Text>
-          <Text style={eliteText.small}>{[chug.week !== null ? `Week ${chug.week}` : null, chug.has_video ? null : 'no video'].filter(Boolean).join(' · ')}</Text>
+          <Text style={eliteText.small}>
+            {[chug.week !== null ? `Week ${chug.week}` : null, chug.seconds != null ? `${chug.seconds.toFixed(2)}s` : null, chug.has_video ? null : 'no video']
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
         </View>
         {chug.has_video && (
           <Pressable
@@ -551,9 +561,113 @@ function ChugCard({ chug, lit, focused }: { chug: ChugFeedEntry; lit: boolean; f
             </Pressable>
           )}
         </>
-      )}      <ChugCheers chug={chug} />
+      )}
+      <ChugRecordReview chug={chug} isCommissioner={isCommissioner} />
+      <ChugCheers chug={chug} />
       <ShareButton shareRef={{ kind: 'chug', chug_id: chug.id }} title={`${chug.owner_name}'s chug · ${chug.final_score}/10`} />
     </EliteCard>
+  );
+}
+
+// A chug whose camera time beat the league record waits for the
+// commissioner (backend app/domain/chug_record.py): everyone sees it's
+// under review; the commissioner can Confirm the time or Fix it with the
+// real seconds. Fix time stays on every chug for the commissioner, for a
+// time the camera got wrong. The web's ChugRecordReview.
+function ChugRecordReview({ chug, isCommissioner }: { chug: ChugFeedEntry; isCommissioner: boolean }) {
+  const [fixing, setFixing] = useState(false);
+  const waiting = chug.record_review === 'pending';
+  if (!waiting && !isCommissioner) return null;
+
+  async function review(seconds?: number) {
+    try {
+      const res = await api.reviewChugRecord(chug.id, seconds);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void queryClient.invalidateQueries({ queryKey: ['chug-feed'] });
+      void queryClient.invalidateQueries({ queryKey: ['chug-leaderboard'] });
+      if (res.record_review === 'rejected' && waiting) Alert.alert('Not a record', `${res.seconds}s isn't the league record, so it won't count as one.`);
+    } catch (e) {
+      Alert.alert("Couldn't do that", e instanceof Error ? e.message : 'Try again.');
+    }
+  }
+
+  return (
+    <View style={styles.reviewWrap}>
+      {waiting && (
+        <Text style={styles.reviewNote}>
+          ⏱ {chug.seconds != null ? `${chug.seconds.toFixed(2)}s would be` : 'Would be'} a new league record — waiting on the commissioner to
+          check the video
+        </Text>
+      )}
+      {isCommissioner && (
+        <View style={styles.reviewButtons}>
+          {waiting && (
+            <Pressable onPress={() => review()} style={({ pressed }) => [styles.reviewButton, pressed && styles.pressed]} accessibilityRole="button">
+              <Text style={styles.reviewButtonText}>Confirm record</Text>
+            </Pressable>
+          )}
+          <Pressable onPress={() => setFixing(true)} style={({ pressed }) => [styles.reviewButton, pressed && styles.pressed]} accessibilityRole="button">
+            <Text style={styles.reviewButtonText}>Fix time</Text>
+          </Pressable>
+        </View>
+      )}
+      {fixing && (
+        <FixTimeSheet
+          ownerName={chug.owner_name}
+          current={chug.seconds ?? null}
+          onClose={() => setFixing(false)}
+          onSave={async (seconds) => {
+            await review(seconds);
+            setFixing(false);
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+function FixTimeSheet(props: { ownerName: string; current: number | null; onClose: () => void; onSave: (seconds: number) => Promise<void> }) {
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const value = Number(text.replace(',', '.'));
+  const valid = text.trim() !== '' && value >= 0.5 && value <= 120;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={props.onClose}>
+      <Pressable style={styles.sheetBackdrop} onPress={props.onClose}>
+        <Pressable style={styles.sheet} onPress={() => {}}>
+          <Text style={styles.sheetTitle}>Fix time · {props.ownerName}</Text>
+          <Text style={styles.small}>
+            The real time off the video, lips on to glass down. Re-scores the chug; it&apos;s the league record only if it still beats it.
+          </Text>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            keyboardType="decimal-pad"
+            autoFocus
+            placeholder={props.current != null ? `${props.current.toFixed(2)} seconds` : 'Seconds'}
+            placeholderTextColor={Colors.textSecondary}
+            style={styles.noteInput}
+            accessibilityLabel="Real chug time in seconds"
+          />
+          <View style={styles.sheetButtons}>
+            <Pressable onPress={props.onClose} style={styles.sheetCancel} accessibilityRole="button">
+              <Text style={styles.small}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              disabled={saving || !valid}
+              onPress={async () => {
+                setSaving(true);
+                await props.onSave(value);
+                setSaving(false);
+              }}
+              style={[styles.sheetSave, (saving || !valid) && styles.dimmed]}
+              accessibilityRole="button">
+              <Text style={styles.sheetSaveText}>{saving ? 'Saving…' : 'Save'}</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -624,6 +738,11 @@ const styles = StyleSheet.create({
   sheetSave: { backgroundColor: '#fbbf24', borderRadius: Radius.pill, paddingHorizontal: Spacing.lg, paddingVertical: 10 },
   sheetSaveText: { color: '#1a1205', fontSize: 15, fontWeight: '700' },
   dimmed: { opacity: 0.5 },
+  reviewWrap: { gap: 8 },
+  reviewNote: { color: Elite.orange, fontSize: 12, fontWeight: '700' },
+  reviewButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  reviewButton: { borderRadius: Radius.pill, borderWidth: 1, borderColor: 'rgba(245,158,11,0.4)', paddingHorizontal: 12, paddingVertical: 6 },
+  reviewButtonText: { color: '#fcd34d', fontSize: 12, fontWeight: '700' },
   small: { color: 'rgba(255,255,255,0.5)', fontSize: 12 },
   screen: { flex: 1 },
   content: { padding: Spacing.lg, paddingBottom: Spacing.xl * 2, gap: Spacing.lg },

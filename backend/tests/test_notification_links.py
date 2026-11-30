@@ -29,6 +29,7 @@ _SAMPLES = {
     "chat_mention": lambda f: f("A", "hi", 5),
     "chat_reply": lambda f: f("A", "hi", 5),
     "chug_cheered": lambda f: f("A", 7),
+    "chug_record_review": lambda f: f("A", 2.13, "B", 4.1, 7),
     "chug_deadline_soon": lambda f: f(1, "8:15 PM", datetime.datetime(2026, 11, 9, 20, 15, tzinfo=datetime.timezone.utc), "t"),
     "chug_posted": lambda f: f("A", 8.5, True, 7),
     "chug_settled": lambda f: f("paid", 2, 1, 0, "t"),
@@ -110,6 +111,7 @@ def test_specific_pushes_open_the_specific_thing():
     assert formatter.trade_offer("Team", "P for Q", 8)["url"] == "/trades?trade=8"
     assert formatter.trade_update("Accepted", "body", 8)["url"] == "/trades?trade=8"
     assert formatter.chug_cheered("A", 7)["url"] == "/chug?chug=7"
+    assert formatter.chug_record_review("A", 2.13, "B", 4.1, 7)["url"] == "/chug?chug=7"
     assert formatter.injury_update("P", "new", "Out", None, None, None, "t", "4034")["url"] == "/team?card=4034"
     assert formatter.player_news("P", "News.", "t", "4034")["url"] == "/team?card=4034"
     assert formatter.join_request("A", "League")["url"] == "/commissioner/members"

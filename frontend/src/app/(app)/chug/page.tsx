@@ -167,7 +167,7 @@ export default async function ChugLeaderboardPage({
         )}
       </section>
 
-      <EliteChugFeed chugs={chugs} focusId={Number(chugParam) || null} />
+      <EliteChugFeed chugs={chugs} focusId={Number(chugParam) || null} canManage={canManage} />
     </div>
   );
 }

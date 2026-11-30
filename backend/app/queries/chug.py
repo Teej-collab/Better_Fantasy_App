@@ -66,7 +66,8 @@ async def list_recent_chugs(conn, league_id: int, season: int | None = None, lim
         return await conn.fetch(
             """
             SELECT cs.id, owners.owner_id, owners.display_name AS owner_name, cs.week,
-                   cs.final_score, cs.created_at, (cs.video_url IS NOT NULL) AS has_video, cs.roast, cs.hype_detail
+                   cs.final_score, cs.chug_time_seconds, cs.record_review, cs.created_at, (cs.video_url IS NOT NULL) AS has_video,
+                   cs.roast, cs.hype_detail
             FROM chug_scores cs
             JOIN owners ON owners.owner_id = cs.owner_id
             WHERE cs.league_id = $1 AND cs.season = $2
@@ -78,7 +79,8 @@ async def list_recent_chugs(conn, league_id: int, season: int | None = None, lim
     return await conn.fetch(
         """
         SELECT cs.id, owners.owner_id, owners.display_name AS owner_name, cs.week,
-               cs.final_score, cs.created_at, (cs.video_url IS NOT NULL) AS has_video, cs.roast, cs.hype_detail
+               cs.final_score, cs.chug_time_seconds, cs.record_review, cs.created_at, (cs.video_url IS NOT NULL) AS has_video,
+                   cs.roast, cs.hype_detail
         FROM chug_scores cs
         JOIN owners ON owners.owner_id = cs.owner_id
         WHERE cs.league_id = $1

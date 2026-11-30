@@ -1327,6 +1327,11 @@ export type ChugFeedEntry = {
   owner_name: string;
   week: number | null;
   final_score: number;
+  // The chug's time, and whether it beat the league record: "pending"
+  // until the commissioner confirms or fixes it (backend app/domain/
+  // chug_record.py), then "confirmed" or "rejected"; null otherwise.
+  seconds?: number | null;
+  record_review?: "pending" | "confirmed" | "rejected" | null;
   created_at: string;
   has_video: boolean;
   // Short AI trash-talk take on this chug (backend app/domain/
@@ -1458,6 +1463,21 @@ export async function waiveChugDoubling(ownerId: number, week: number): Promise<
     method: "POST",
   });
   if (!res.ok) throw new Error(`Failed to waive doubling: ${res.status}`);
+  return res.json();
+}
+
+// Commissioner: confirm a chug's time (no seconds) or fix it with the
+// real one read off the video; re-scores it and settles the record.
+export async function reviewChugRecord(
+  chugId: number,
+  seconds?: number,
+): Promise<{ id: number; seconds: number; final_score: number; record_review: "confirmed" | "rejected" }> {
+  const res = await fetch(`/api/backend/chug/${chugId}/record-review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(seconds === undefined ? {} : { seconds }),
+  });
+  if (!res.ok) throw new Error(`Failed to review chug: ${res.status}`);
   return res.json();
 }
 

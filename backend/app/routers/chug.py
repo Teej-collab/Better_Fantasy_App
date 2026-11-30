@@ -34,7 +34,7 @@ from app.config import _require
 from app.db import get_pool
 from app.domain.chug_deadline import deadline_from_week_games, get_mnf_deadline, is_past_mnf_deadline
 from app.chug_analyzer.scoring import final_grade
-from app.domain import chug_hype, chug_roast
+from app.domain import chug_hype, chug_record, chug_roast
 from app.domain.chug_leaderboard import build_chug_leaderboard
 from app.domain.chug_ledger import build_chug_ledger
 from app.domain.chug_standing import (
@@ -46,7 +46,7 @@ from app.domain.chug_standing import (
     undo_week,
     waive_deadline_doubling,
 )
-from app.notifications.chug_events import notify_chug_cheered, notify_chug_posted
+from app.notifications.chug_events import notify_chug_cheered, notify_chug_posted, notify_record_review
 from app.providers import chug_storage
 from app.providers.chug_analyzer_bridge import run_chug_analysis
 from app.providers.nfl_scoreboard import get_nfl_scoreboard, get_week_scoreboard
@@ -140,6 +140,10 @@ async def chug_feed(
                 "owner_name": r["owner_name"],
                 "week": r["week"],
                 "final_score": r["final_score"],
+                "seconds": float(r["chug_time_seconds"]) if r["chug_time_seconds"] is not None else None,
+                # null, or "pending" / "confirmed" / "rejected" once it beat
+                # the league record (app/domain/chug_record.py).
+                "record_review": r["record_review"],
                 "created_at": r["created_at"].isoformat(),
                 "has_video": r["has_video"],
                 "roast": r["roast"],
@@ -385,6 +389,9 @@ async def _process_chug_upload(video: UploadFile, payload: dict, pool, on_behalf
                 result["duration_seconds"], result["smoothness_score"], result["hype_score"], result["final"],
                 league_id, video_key,
             )
+            # Faster than the league record: it waits for the commissioner
+            # to watch it before it counts (app/domain/chug_record.py).
+            beaten_record = await chug_record.flag_if_record(conn, row["id"], league_id, result["duration_seconds"])
             if hype_detail:
                 try:
                     await conn.execute(
@@ -411,6 +418,11 @@ async def _process_chug_upload(video: UploadFile, payload: dict, pool, on_behalf
                 conn, active_season, league_id, owner_id, owner_row["display_name"], result["final"],
                 video_key is not None, row["id"],
             )
+            if beaten_record is not None:
+                await notify_record_review(
+                    conn, league_id, row["id"], owner_row["display_name"], result["duration_seconds"],
+                    beaten_record["display_name"], beaten_record["seconds"],
+                )
 
             # Facts for the AI write-up (app/domain/chug_roast.py) — read
             # here while the connection's open; the model call itself
@@ -425,7 +437,7 @@ async def _process_chug_upload(video: UploadFile, payload: dict, pool, on_behalf
                     conn, chug_id=row["id"], owner_id=owner_id, owner_name=owner_row["display_name"],
                     season=active_season, league_id=league_id, result=result, owed_before=owed_before,
                     owed_after=owed_after, fined_owed=fined_owed, posted_by_commissioner=on_behalf_of is not None,
-                    hype_detail=hype_detail,
+                    hype_detail=hype_detail, record_pending=beaten_record is not None,
                 )
             except Exception:
                 logger.warning("Gathering chug roast facts failed (chug %s)", row["id"], exc_info=True)
@@ -456,6 +468,9 @@ async def _process_chug_upload(video: UploadFile, payload: dict, pool, on_behalf
             # say which, instead of guessing.
             "chugs_owed_before": owed_before,
             "chugs_owed_after": owed_after,
+            # "pending" when it beat the league record and is waiting on
+            # the commissioner, else null.
+            "record_review": "pending" if beaten_record is not None else None,
             # Short AI trash-talk take on this chug, or null (no API
             # key, generation failed or timed out).
             "roast": roast,
@@ -648,3 +663,25 @@ async def undo_chug_week(week: int, request: Request, pool=Depends(get_pool)):
         reverted = await undo_week(conn, active_season, week, league_id)
 
     return {"season": active_season, "week": week, "owners_reverted": reverted}
+
+
+class RecordReviewIn(BaseModel):
+    # The real time, read off the video; omitted to confirm the camera's.
+    seconds: float | None = Field(default=None, ge=0.5, le=120)
+
+
+@router.post("/{chug_id}/record-review")
+async def review_chug_record(chug_id: int, body: RecordReviewIn, request: Request, pool=Depends(get_pool)):
+    """The commissioner's call on a chug that beat the league record:
+    Confirm (no seconds) or Fix time (the real seconds, which re-scores
+    the grade). It's the record only if it still beats it afterwards.
+    Works on any chug, so a wrong time can be fixed after the fact too."""
+    payload = _decode_session(get_session_token(request))
+    if payload is None:
+        raise HTTPException(status_code=401, detail="Not signed in")
+    async with pool.acquire() as conn:
+        league_id = await _require_chug_manager(conn, payload)
+        reviewed = await chug_record.review_record(conn, chug_id, league_id, payload["user_id"], body.seconds)
+    if reviewed is None:
+        raise HTTPException(status_code=404, detail="Chug not found")
+    return reviewed

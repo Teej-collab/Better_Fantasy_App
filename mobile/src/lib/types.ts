@@ -759,6 +759,12 @@ export type ChugFeedEntry = {
   owner_name: string;
   week: number | null;
   final_score: number;
+  // The chug's time, and whether it beat the league record: 'pending'
+  // until the commissioner confirms or fixes it (backend app/domain/
+  // chug_record.py), then 'confirmed' or 'rejected'; null otherwise.
+  // Optional: absent from a backend older than this build.
+  seconds?: number | null;
+  record_review?: 'pending' | 'confirmed' | 'rejected' | null;
   created_at: string;
   has_video: boolean;
   roast: string | null;

@@ -487,6 +487,14 @@ export const api = {
   clearChugFine: (ownerId: number) => request<{ cleared: number }>(`/chug/standing/${ownerId}/clear-fine`, { method: 'POST' }),
   waiveChugDoubling: (ownerId: number, week: number) =>
     request<{ waived: number }>(`/chug/standing/${ownerId}/waive-doubling?week=${week}`, { method: 'POST' }),
+  // Commissioner: confirm a chug's time (no seconds) or fix it with the
+  // real one off the video; re-scores it and settles the record.
+  reviewChugRecord: (chugId: number, seconds?: number) =>
+    request<{ id: number; seconds: number; final_score: number; record_review: 'confirmed' | 'rejected' }>(`/chug/${chugId}/record-review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(seconds === undefined ? {} : { seconds }),
+    }),
   chugVideoUrl: (chugId: number) => request<{ url: string; expires_in: number }>(`/chug/${chugId}/video`),
   leagueActivity: (season: number, limit?: number) =>
     request<{ items: LeagueActivityItem[] }>(`/seasons/${season}/activity${limit !== undefined ? `?limit=${limit}` : ''}`),

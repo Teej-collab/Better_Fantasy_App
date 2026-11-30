@@ -221,17 +221,36 @@ def _runs(frames: list[int], max_gap_frames: float) -> list[tuple[int, int]]:
 # CONFIRMED by a hand at the mouth or the face being covered — the pour
 # had neither. Chosen by searching these rules against those labels:
 # mean error 0.56s (old analyzer: 3.47s), 9 of 11 within a second.
-EPISODE_MAX_GAP_SECONDS = 0.5
+#
+# Retuned 2026-11-30 (Niko's report: chugs "beating his record" that
+# didn't) on 12 chugs hand-labeled from eighth-second frames — 526, 616,
+# 619, 624, 627, 660, 689, 697, 703, IMG_1527, IMG_1529 and CC1BE82E.
+# The posted league record (689, 3.43s) and 660 were Niko pouring, not
+# chugging; 627's 3.53s "record" was really 5.75s, 703's 2.13s really
+# 11.7s. With the ranking below and these values: mean error 0.81s ->
+# 0.56s, no chug timed on the wrong stretch, and stable with 15% of the
+# pose/hand/drink detections randomly dropped (703 had flipped to a 2s
+# scrap in production on slightly different detections).
+EPISODE_MAX_GAP_SECONDS = 1.0
 MIN_CONFIRMING_CONTACT_SECONDS = 0.2
 MIN_CONFIRMING_FACE_LOST_SECONDS = 0.5
 # A face-lost run only counts as "covered by the glass" if it's no longer
 # than a real chug and the face is visible on both sides of it — not the
-# phone pointing away, or the start/end of the clip.
-MAX_FACE_COVERED_SECONDS = 8.0
+# phone pointing away, or the start/end of the clip. Slow chugs run long:
+# 703's glass hid the face for 11.3s (8s here dropped it).
+MAX_FACE_COVERED_SECONDS = 20.0
 # When pose covers at least this much of a stretch, its own start/end
 # are the tighter boundaries (contact lingers — a hand wiping the mouth
 # after 617's chug added 2s).
 TRIM_TO_POSE_COVERAGE = 0.4
+
+# 2026-11-30, real report (212A640B): the beer was poured from a can held
+# up by the face for 6s (pose: arm and elbow up; the can read as a drink
+# at the mouth), then chugged for ~4.7s. The longest confirmed stretch
+# won, so the pour was timed and the chug ignored. Stretches are now
+# ranked by how much of them is confirmed — the pour had ~2s of "drink
+# near the mouth" and no hand at the mouth, the chug 4s of both — and
+# length only breaks ties.
 
 
 def choose_chug_episode(
@@ -255,7 +274,7 @@ def choose_chug_episode(
         if s > 0 and e < total_frames - 1 and (e - s) / fps <= MAX_FACE_COVERED_SECONDS:
             candidates.update(range(s, e + 1))
 
-    best = None
+    best, best_rank = None, None
     for s, e in _runs(sorted(candidates), EPISODE_MAX_GAP_SECONDS * fps):
         if (e - s) / fps < MIN_CHUG_SECONDS:
             continue
@@ -263,14 +282,20 @@ def choose_chug_episode(
         face_lost_s = sum(1 for f in range(s, e + 1) if f not in face) / fps
         if contact_s < MIN_CONFIRMING_CONTACT_SECONDS and face_lost_s < MIN_CONFIRMING_FACE_LOST_SECONDS:
             continue
+        # The face gone with nothing at all raised to it is the phone
+        # pointing away, not a glass in front of it.
+        if contact_s == 0 and not any(s <= f <= e for f in pose):
+            continue
+        confirmed_s = sum(1 for f in range(s, e + 1) if f in contact or f not in face) / fps
         source = "combined"
         pose_in = [f for f in pose if s <= f <= e]
         if pose_in and len(pose_in) >= TRIM_TO_POSE_COVERAGE * (e - s + 1):
             s, e, source = pose_in[0], pose_in[-1], "pose"
-        if best is None or e - s > best[1] - best[0]:
-            best = (s, e, source)
-    if best is not None and (best[1] - best[0]) / fps < MIN_CHUG_SECONDS:
-        return None
+        if (e - s) / fps < MIN_CHUG_SECONDS:
+            continue
+        rank = (confirmed_s, e - s)
+        if best_rank is None or rank > best_rank:
+            best, best_rank = (s, e, source), rank
     return best
 
 
@@ -291,7 +316,10 @@ def choose_chug_episode(
 # 8.7s, and is never closer than 0.83 face widths outside the chug.
 VESSEL_CATEGORIES = ("cup", "wine glass", "bottle")
 VESSEL_MIN_SCORE = 0.15
-VESSEL_AT_MOUTH = 0.25  # gap from the box's edge to the mouth, in face widths
+# Gap from the box's edge to the mouth, in face widths. Touching, near
+# enough: at 0.25 a glass held up to the camera before drinking counted
+# (2026-11-30 retune, above).
+VESSEL_AT_MOUTH = 0.1
 # The detector loses a steeply tipped glass for a moment (IMG_6085:
 # 3.4-4.2s, splitting one 6s chug into 1.4s + 3.8s) — drink frames this
 # close together are one stretch.

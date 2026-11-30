@@ -195,7 +195,16 @@ def test_face_covered_by_the_glass_is_a_chug():
 
 def test_face_lost_at_the_clip_edge_or_too_long_is_not_a_chug():
     assert choose_chug_episode([], [], _without(ALL_FACE, 0, 200), 900, FPS) is None  # clip starts off-face
-    assert choose_chug_episode([], [], _without(ALL_FACE, 100, 500), 900, FPS) is None  # 13s away
+    assert choose_chug_episode([], [], _without(ALL_FACE, 100, 500), 900, FPS) is None  # 13s away, nothing raised
+    assert choose_chug_episode([], [], _without(ALL_FACE, 100, 800), 900, FPS) is None  # 23s away
+
+
+def test_long_slow_chug_behind_the_glass_still_counts():
+    # 703: the glass hid the face for 11.3s, the arm tracked only in patches.
+    face = _without(ALL_FACE, 100, 440)
+    pose = list(range(100, 160)) + list(range(260, 330))
+    start, end, _ = choose_chug_episode(pose, list(range(95, 110)), face, 900, FPS)
+    assert (end - start) / FPS > 10
 
 
 def test_too_short_is_not_a_chug():
@@ -206,7 +215,8 @@ def test_too_short_is_not_a_chug():
 def test_vessel_box_reaching_the_mouth_counts():
     mouth, face_width = (500.0, 800.0), 200.0
     assert vessel_at_mouth([(450.0, 780.0, 150.0, 300.0)], mouth, face_width)  # mouth inside the box
-    assert vessel_at_mouth([(540.0, 700.0, 150.0, 300.0)], mouth, face_width)  # 40px = 0.2 face widths away
+    assert vessel_at_mouth([(520.0, 700.0, 150.0, 300.0)], mouth, face_width)  # 20px = 0.1 face widths away
+    assert not vessel_at_mouth([(540.0, 700.0, 150.0, 300.0)], mouth, face_width)  # 0.2: held up to the camera
     assert not vessel_at_mouth([(600.0, 700.0, 150.0, 300.0)], mouth, face_width)  # held out to the side
     assert not vessel_at_mouth([], mouth, face_width)
     assert not vessel_at_mouth([(450.0, 780.0, 150.0, 300.0)], mouth, 0.0)
@@ -224,3 +234,21 @@ def test_clear_glass_chug_with_hand_and_elbow_out_of_frame():
 def test_brief_drink_in_front_of_the_face_is_not_a_chug():
     # Showing the can to the camera for a second.
     assert choose_chug_episode([], [], ALL_FACE, 900, FPS, list(range(100, 130))) is None
+
+
+def test_long_pour_does_not_beat_a_shorter_confirmed_chug():
+    # 212A640B: a 6s pour from a can held by the face (pose fires, the can
+    # reads as a drink near the mouth for 2s, no hand at the mouth), then a
+    # 4.7s chug with the hand and glass at the mouth throughout.
+    pour = list(range(100, 280))
+    chug = list(range(500, 641))
+    vessel = list(range(160, 220)) + list(range(500, 641))
+    assert choose_chug_episode(pour + chug, chug, ALL_FACE, 900, FPS, vessel)[:2] == (500, 640)
+
+
+def test_time_score_only_ever_drops_as_the_chug_gets_slower():
+    from app.chug_analyzer.scoring import score_chug_time
+    times = [i / 20 for i in range(20, 400)]
+    scores = [score_chug_time(t) for t in times]
+    assert all(a >= b for a, b in zip(scores, scores[1:]))
+    assert (score_chug_time(4.9), score_chug_time(5.2), score_chug_time(8), score_chug_time(15)) == (7, 6.8, 4, 0)

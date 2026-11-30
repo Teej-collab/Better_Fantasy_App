@@ -15,7 +15,11 @@ def score_chug_time(seconds: float) -> float:
     elif seconds <= 5:
         return 7
     else:
-        return max(4, 10 - (seconds - 5))
+        # 2026-11-30: was max(4, 10 - (seconds - 5)) — a jump from 7 back
+        # up to ~10 just past 5s, so a 5.2s chug outscored a 4.9s one and
+        # 5-8s chugs beat faster ones. Now a point lower per second past 5,
+        # as the roast prompt has always described it.
+        return round(max(0, 7 - (seconds - 5)), 2)
 
 
 # Smoothness (2026-09-24 rewrite). The old score was the variance of the

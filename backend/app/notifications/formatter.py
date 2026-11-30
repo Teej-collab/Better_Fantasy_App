@@ -206,6 +206,18 @@ def chug_cheered(owner_name: str, chug_id: int) -> dict:
     return _payload("🍻 Cheers!", f"{owner_name} cheered your chug.", chug_url(chug_id), "chug_cheered", f"chug-cheers-{chug_id}")
 
 
+def chug_record_review(owner_name: str, seconds: float, record_name: str, record_seconds: float, chug_id: int) -> dict:
+    """To the league's commissioners when a chug's camera time beats the
+    league record — it doesn't count until one of them watches it
+    (app/domain/chug_record.py)."""
+    return _payload(
+        "⏱️ New chug record? Check it",
+        f"{owner_name}'s chug timed {seconds:.2f}s, beating {record_name}'s {record_seconds:.2f}s record. "
+        "Watch it and confirm or fix the time.",
+        chug_url(chug_id), "chug_record_review", f"chug-record-{chug_id}",
+    )
+
+
 _TD_KIND_LABEL = {"rush_td": "Rushing TD", "rec_td": "Receiving TD", "pass_td": "Passing TD"}
 
 
