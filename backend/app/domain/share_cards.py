@@ -19,7 +19,7 @@ being played), and the link answers 404 until there is.
 import json
 import re
 
-from app.domain import narrative_engine, power_rankings, recap_release, weekly_awards
+from app.domain import narrative_engine, power_rankings, recap_release, shoulda, weekly_awards
 from app.domain.matchup_context import build_matchup_detail
 from app.providers.nfl_scoreboard import get_week_scoreboard, is_week_final
 from app.queries import chug as chug_queries
@@ -124,6 +124,37 @@ async def matchup_card(conn, league_id: int, ref: dict) -> dict | None:
     else:
         status = "final" if state == "final" else "upcoming"
 
+    # The full head-to-head picture (2026-11-29): every row of both
+    # lineups and benches, the best lineup marked once the game is final
+    # (app/domain/shoulda.py), and each record as it stood that week.
+    slots = await shoulda.slots_unless_best_ball(conn, season, league_id) if status == "final" else None
+    summary = shoulda.summarize(detail["home"], detail["away"], slots) if slots else None
+    for key in ("home", "away"):
+        s = detail[key]
+        best = summary[key]["slots"] if summary else {}
+        sides[key]["record"] = await _record_through(conn, league_id, season, s["team_id"], week, status == "final") or s["record"]
+
+        def row(p: dict, benched: bool) -> dict:
+            in_best = best.get(p["player_id"]) not in (None, "BE", "IR", "TAXI")
+            return {
+                "slot": p["lineup_slot"],
+                "name": p["player_name"],
+                "position": p["position"],
+                "pro_team": p.get("pro_team"),
+                "points": round(p["points_scored"], 1) if p.get("points_scored") is not None else None,
+                "projected": round(p["points_projected"], 1) if p.get("points_projected") is not None else None,
+                "line": stat_line(p.get("raw_stats"), p["position"]),
+                "status": p.get("game_status"),
+                "shoulda": bool(summary) and benched and in_best,
+                "sit": bool(summary) and not benched and not in_best,
+            }
+
+        sides[key]["lineup"] = [row(p, False) for p in sides[key]["_starters"]]
+        sides[key]["bench"] = [row(p, True) for p in s["roster"] if p["lineup_slot"] == "BE"]
+        if summary:
+            sides[key]["best"] = summary[key]["best"]
+            sides[key]["left_on_bench"] = summary[key]["left"]
+
     home, away = sides["home"], sides["away"]
     leader = home if home["score"] >= away["score"] else away
     trailer = away if leader is home else home
@@ -156,8 +187,44 @@ async def matchup_card(conn, league_id: int, ref: dict) -> dict | None:
              "points": round(float(crime["points_diff"]), 1)}
             if crime and status == "final" else None
         ),
+        "shoulda": (
+            {
+                "verdict": summary["verdict"],
+                "loser": summary["loser"],
+                "margin": summary["margin"],
+                "could_have_won_by": summary["could_have_won_by"],
+                "swap": summary.get("swap"),
+                "sitters": summary["sitters"],
+            }
+            if summary else None
+        ),
     }
     return out
+
+
+async def _record_through(conn, league_id: int, season: int, team_id: int, week: int, include_week: bool) -> str | None:
+    """A team's record as it stood after `week` (or before it, while
+    that week is still being played)."""
+    last = week if include_week else week - 1
+    row = await conn.fetchrow(
+        """
+        SELECT COUNT(*) FILTER (WHERE mine > theirs) AS w, COUNT(*) FILTER (WHERE mine < theirs) AS l,
+               COUNT(*) FILTER (WHERE mine = theirs) AS t
+        FROM (
+            SELECT home_score AS mine, away_score AS theirs FROM matchups
+            WHERE league_id = $1 AND season = $2 AND week <= $4 AND home_team_id = $3
+              AND home_score IS NOT NULL AND away_score IS NOT NULL AND NOT COALESCE(is_playoff, false)
+            UNION ALL
+            SELECT away_score, home_score FROM matchups
+            WHERE league_id = $1 AND season = $2 AND week <= $4 AND away_team_id = $3
+              AND home_score IS NOT NULL AND away_score IS NOT NULL AND NOT COALESCE(is_playoff, false)
+        ) g
+        """,
+        league_id, season, team_id, last,
+    )
+    if row is None or row["w"] + row["l"] + row["t"] == 0:
+        return None
+    return _record(row["w"], row["l"], row["t"])
 
 
 # ---------------------------------------------------------------- recap

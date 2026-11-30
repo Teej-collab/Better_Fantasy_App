@@ -8,6 +8,7 @@ import { createShareLink, FORMAT_SIZE, type ShareFormat, type ShareRef } from "@
 // unfurls into the Wide card. Never both: iMessage turned the link into a
 // second card under the picture (2026-11-11).
 const FORMATS: { key: ShareFormat; label: string; hint: string }[] = [
+  { key: "full", label: "Full", hint: "Sends the whole head-to-head as a picture: both lineups, both benches, and who shoulda started." },
   { key: "post", label: "Post", hint: "Sends the picture, sized for group chats." },
   { key: "story", label: "Story", hint: "Sends the picture, full screen for stories." },
   { key: "wide", label: "Link", hint: "Sends the link. It opens as this card, and anyone can tap through, no sign-in needed." },
@@ -39,7 +40,8 @@ export function ShareButton({ shareRef, title, label = "Share ↗", className = 
 // Also opened straight from a screen with its own Share button (What-If).
 export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; title: string; onClose: () => void }) {
   const [token, setToken] = useState<string | null>(null);
-  const [format, setFormat] = useState<ShareFormat>("post");
+  const formats = FORMATS.filter((f) => f.key !== "full" || shareRef.kind === "matchup");
+  const [format, setFormat] = useState<ShareFormat>(formats[0].key);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,7 +150,7 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
           </button>
         </div>
 
-        <div className="mx-auto flex w-full items-center justify-center overflow-hidden rounded-[18px] bg-[#141a22]" style={{ aspectRatio: `${width} / ${height}`, maxHeight: format === "story" ? 440 : undefined, maxWidth: format === "story" ? 248 : undefined }}>
+        <div className="mx-auto flex w-full items-center justify-center overflow-hidden rounded-[18px] bg-[#141a22]" style={{ aspectRatio: `${width} / ${height}`, maxHeight: format === "story" || format === "full" ? 440 : undefined, maxWidth: format === "story" ? 248 : format === "full" ? 176 : undefined }}>
           {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- our own image route, already the right size
             <img src={imageUrl} alt={title} width={width} height={height} className="h-full w-full object-contain" />
@@ -158,7 +160,7 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
         </div>
 
         <div role="radiogroup" aria-label="Format" className="grid grid-cols-3 gap-2">
-          {FORMATS.map((f) => (
+          {formats.map((f) => (
             <button
               key={f.key}
               type="button"

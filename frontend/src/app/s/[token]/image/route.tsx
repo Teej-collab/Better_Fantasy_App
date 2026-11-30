@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import { LINK_FONT, LinkCard } from "@/components/share/LinkCard";
-import { ShareImage, type ShareAssets } from "@/components/share/ShareImage";
+import { fullMatchupHeight, ShareImage, type ShareAssets } from "@/components/share/ShareImage";
 import { FORMAT_SIZE, getShareCard, type ShareFormat } from "@/lib/share";
 
 // A shared card as a PNG (2026-11-10): /s/{token}/image?f=post|story|wide.
@@ -63,7 +63,7 @@ function headshotsIn(value: unknown): string[] {
 export async function GET(request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const f = new URL(request.url).searchParams.get("f");
-  const fmt: ShareFormat = f === "story" || f === "wide" ? f : "post";
+  const fmt: ShareFormat = f === "story" || f === "wide" || f === "full" ? f : "post";
   const data = await getShareCard(token);
   if (!data) return new Response("Not found", { status: 404 });
 
@@ -83,8 +83,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     });
   }
 
-  return new ImageResponse(<ShareImage data={data} fmt={fmt} assets={assets} />, {
-    ...FORMAT_SIZE[fmt],
+  // The full head-to-head is as tall as its rosters; anything else asked
+  // for "full" gets the post.
+  const shape = fmt === "full" && data.kind !== "matchup" ? "post" : fmt;
+  const size = shape === "full" && data.kind === "matchup" ? { width: FORMAT_SIZE.full.width, height: fullMatchupHeight(data.card) } : FORMAT_SIZE[shape];
+  return new ImageResponse(<ShareImage data={data} fmt={shape} assets={assets} />, {
+    ...size,
     fonts: fontData,
     headers: { "Cache-Control": "public, max-age=60, s-maxage=60" },
   });

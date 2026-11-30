@@ -14,13 +14,17 @@ import { haptics } from '@/lib/haptics';
 // Post and Story send the picture alone; Link sends the link alone, which
 // unfurls into the Wide card. Never both: iMessage turned the link into a
 // second card under the picture (2026-11-11).
-type Format = 'post' | 'story' | 'link';
+type Format = 'full' | 'post' | 'story' | 'link';
 
 const SITE = WEB_BASE_URL || 'https://weekend-league-web.vercel.app';
 // The link card first (2026-11-17): one line of text and one link that
 // unfurls into the card, and opens the app for anyone who has it. Post
 // and Story still send the picture itself, for socials.
+// Full (2026-11-29, matchups only, first): the whole head-to-head as one
+// tall picture, both benches and who shoulda started. Its height follows
+// the rosters, so the preview just fits it.
 const FORMATS: { key: Format; label: string; ratio: number }[] = [
+  { key: 'full', label: 'Full', ratio: 1080 / 2600 },
   { key: 'link', label: 'Card', ratio: 1200 / 630 },
   { key: 'post', label: 'Post', ratio: 1080 / 1350 },
   { key: 'story', label: 'Story', ratio: 1080 / 1920 },
@@ -63,7 +67,8 @@ function Icon({ d }: { d: string }) {
 export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; title: string; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [token, setToken] = useState<string | null>(null);
-  const [format, setFormat] = useState<Format>('link');
+  const formats = FORMATS.filter((f) => f.key !== 'full' || shareRef.kind === 'matchup');
+  const [format, setFormat] = useState<Format>(formats[0].key);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +88,7 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
 
   const link = token ? `${SITE}/s/${token}` : null;
   const imageUrl = token ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}` : null;
-  const ratio = FORMATS.find((f) => f.key === format)!.ratio;
+  const ratio = formats.find((f) => f.key === format)!.ratio;
 
   async function run(key: string, action: () => Promise<void>) {
     setBusy(key);
@@ -139,7 +144,7 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
-          <View style={[styles.preview, { aspectRatio: ratio, maxHeight: format === 'story' ? 420 : undefined }]}>
+          <View style={[styles.preview, { aspectRatio: ratio, maxHeight: format === 'story' || format === 'full' ? 420 : undefined }]}>
             {imageUrl ? (
               <Image source={{ uri: imageUrl }} style={StyleSheet.absoluteFill} contentFit="contain" transition={150} accessibilityLabel={title} />
             ) : error ? null : (
@@ -147,9 +152,11 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
             )}
           </View>
 
-          <EliteSegmented options={FORMATS.map((f) => ({ key: f.key, label: f.label }))} value={format} onChange={setFormat} />
+          <EliteSegmented options={formats.map((f) => ({ key: f.key, label: f.label }))} value={format} onChange={setFormat} />
           <Text style={styles.hint}>
-            {format === 'post'
+            {format === 'full'
+              ? 'Sends the whole head-to-head as a picture: both lineups, both benches, and who shoulda started.'
+              : format === 'post'
               ? 'Sends the picture, sized for group chats.'
               : format === 'story'
                 ? 'Sends the picture, full screen for stories.'

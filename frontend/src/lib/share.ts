@@ -6,12 +6,30 @@ import { ordinal } from "@/lib/bracketEngine";
 // the client call that makes one.
 
 export type ShareKind = "matchup" | "recap" | "standings" | "power" | "awards" | "champion" | "season_awards" | "chug" | "bet" | "trade" | "wheel" | "invite" | "player" | "whatif" | "survivor";
-export type ShareFormat = "post" | "story" | "wide";
+// "full": the whole head-to-head, matchups only (2026-11-29). Its height
+// grows with the rosters (fullMatchupHeight); the size here is a stand-in.
+export type ShareFormat = "post" | "story" | "wide" | "full";
 
 export const FORMAT_SIZE: Record<ShareFormat, { width: number; height: number }> = {
   post: { width: 1080, height: 1350 },
   story: { width: 1080, height: 1920 },
   wide: { width: 1200, height: 630 },
+  full: { width: 1080, height: 2700 },
+};
+
+// One row of the full head-to-head picture. `shoulda`: a bench player
+// in the best lineup; `sit`: a starter who wasn't (final games only).
+export type LineupRow = {
+  slot: string;
+  name: string;
+  position: string;
+  pro_team: string | null;
+  points: number | null;
+  projected: number | null;
+  line: string | null;
+  status: string | null;
+  shoulda: boolean;
+  sit: boolean;
 };
 
 type Side = {
@@ -22,6 +40,10 @@ type Side = {
   projected: number | null;
   win_probability: number | null;
   left_to_play: number;
+  lineup?: LineupRow[];
+  bench?: LineupRow[];
+  best?: number;
+  left_on_bench?: number;
 };
 
 export type MatchupCard = {
@@ -36,6 +58,15 @@ export type MatchupCard = {
   margin: number;
   stars: { name: string; position: string; pro_team: string | null; points: number; line: string | null; headshot: string | null }[];
   bench_crime: { name: string; bench_player: string; started_player: string; points: number } | null;
+  // Would the loser's bench have flipped it (backend app/domain/shoulda.py).
+  shoulda?: {
+    verdict: "one_leg" | "bench_had_it" | "no";
+    loser: "home" | "away";
+    margin: number;
+    could_have_won_by: number;
+    swap: { bench_player: string; started_player: string; margin: number } | null;
+    sitters: string[];
+  } | null;
 };
 
 export type RecapCard = {

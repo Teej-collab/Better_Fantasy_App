@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Satori draws plain <img>, next/image doesn't exist there */
 import type { CSSProperties, ReactNode } from "react";
-import type { AwardsCard, BetCard, ChampionCard, ChugCard, InviteCard, MatchupCard, PlayerCard, PowerCard, RecapCard, SeasonAwardsCard, ShareData, ShareFormat, StandingsCard, SurvivorCard, TradeCard, WheelCard, WhatIfCard } from "@/lib/share";
+import type { AwardsCard, BetCard, ChampionCard, ChugCard, InviteCard, LineupRow, MatchupCard, PlayerCard, PowerCard, RecapCard, SeasonAwardsCard, ShareData, ShareFormat, StandingsCard, SurvivorCard, TradeCard, WheelCard, WhatIfCard } from "@/lib/share";
 import { ordinal } from "@/lib/bracketEngine";
 import { FORMAT_SIZE, whatIfLine } from "@/lib/share";
 
@@ -717,11 +717,187 @@ function Player({ c, fmt, league, assets }: { c: PlayerCard; fmt: ShareFormat; l
   );
 }
 
+// ---------------------------------------------------------------- full head-to-head
+// The whole matchup as one tall picture (2026-11-29): both lineups slot by
+// slot, both benches, and once it's final who shoulda started (SHOULDA on
+// the bench, SIT on a starter) and whether the bench would have flipped
+// it. Laid out on the 540 grid like Post, every row a fixed height so
+// fullMatchupHeight can size the image before it's drawn.
+const FULL_ROW = 42;
+const SLOT_ORDER = ["QB", "RB", "WR", "TE", "RB/WR/TE", "QB/RB/WR/TE", "D/ST", "K", "DL", "LB", "DB", "IDP"];
+const SLOT_SHORT: Record<string, string> = { "RB/WR/TE": "FLX", "QB/RB/WR/TE": "SFLX", "D/ST": "DST", IDP: "IDP" };
+const POS_ORDER: Record<string, number> = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DEF: 5 };
+
+function fullRows(c: MatchupCard) {
+  const starters = (rows: LineupRow[] = []) => [...rows].sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  const bench = (rows: LineupRow[] = []) =>
+    [...rows].sort((a, b) => (POS_ORDER[a.position] ?? 9) - (POS_ORDER[b.position] ?? 9) || (b.points ?? -99) - (a.points ?? -99));
+  const pair = (l: LineupRow[], r: LineupRow[]) => Array.from({ length: Math.max(l.length, r.length) }, (_, i) => ({ l: l[i] ?? null, r: r[i] ?? null }));
+  return { starters: pair(starters(c.home.lineup), starters(c.away.lineup)), bench: pair(bench(c.home.bench), bench(c.away.bench)) };
+}
+
+export function fullMatchupHeight(c: MatchupCard): number {
+  const { starters, bench } = fullRows(c);
+  const grid = 30 + 20 + 52 + 118 + 34 + starters.length * FULL_ROW + (bench.length ? 34 + bench.length * FULL_ROW : 0) + (c.shoulda ? 200 : 0) + 20 + 100 + 22 + 20;
+  return Math.round(grid * 2);
+}
+
+function Tag({ u, kind }: { u: U; kind: "shoulda" | "sit" }) {
+  return kind === "shoulda" ? (
+    <div style={{ display: "flex", flexShrink: 0, fontFamily: ANTON, fontSize: u(9.5), letterSpacing: u(0.8), color: BG, background: ORANGE, borderRadius: u(5), padding: `${u(1)}px ${u(5)}px`, boxShadow: "0 0 10px rgba(255,122,26,0.6)" }}>SHOULDA</div>
+  ) : (
+    <div style={{ display: "flex", flexShrink: 0, fontFamily: ANTON, fontSize: u(9.5), letterSpacing: u(0.8), color: ORANGE, border: `${u(1)}px dashed rgba(255,122,26,0.7)`, borderRadius: u(5), padding: `0 ${u(5)}px` }}>SIT</div>
+  );
+}
+
+function FullMatchup({ c, league, assets }: { c: MatchupCard; league: string; assets: ShareAssets }) {
+  const u: U = (n) => n * 2;
+  const width = FORMAT_SIZE.full.width;
+  const height = fullMatchupHeight(c);
+  const { starters, bench } = fullRows(c);
+  const lead = c[c.leader];
+  // Between game windows a half-played week reads as "upcoming": real
+  // points still win, projections only before anyone's played.
+  const upcoming = c.status === "upcoming" && ![...(c.home.lineup ?? []), ...(c.away.lineup ?? [])].some((p) => p.points !== null);
+  const pts = (p: LineupRow | null) => (p ? (upcoming ? p.projected : p.points) : null);
+  const kicker =
+    c.status === "final" ? (c.margin === 0 ? "Dead even" : `${lead.name} wins by ${fmtScore(c.margin)}`) : c.status === "live" ? "Sweating it out" : c.rivalry ?? (c.is_playoff ? "Playoffs" : "Game day");
+  const sideW = u(169);
+
+  const cell = (p: LineupRow | null, o: LineupRow | null, right: boolean, benched: boolean) => {
+    const mine = pts(p);
+    const theirs = pts(o);
+    const ahead = !benched && mine !== null && (theirs === null || mine > theirs);
+    const ptsColor = p?.shoulda ? ORANGE : benched ? "rgba(245,244,236,0.35)" : ahead ? CREAM : "rgba(245,244,236,0.45)";
+    const sub = !p ? "" : p.points === null && !benched && c.status === "final" ? "Didn’t play" : p.line ?? `${p.position === "DEF" ? "D/ST" : p.position}${p.pro_team ? ` · ${p.pro_team}` : ""}`;
+    const tag = p?.shoulda ? <Tag u={u} kind="shoulda" /> : p?.sit ? <Tag u={u} kind="sit" /> : null;
+    const name = (
+      <div style={{ display: "flex", fontWeight: 700, fontSize: u(13), color: p?.shoulda ? PEACH : benched ? "rgba(245,244,236,0.62)" : CREAM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: tag ? u(118) : sideW }}>
+        {p?.name ?? ""}
+      </div>
+    );
+    const info = (
+      <Col style={{ width: sideW, alignItems: right ? "flex-end" : "flex-start" }}>
+        <Row style={{ gap: u(6) }}>{right ? [tag, name] : [name, tag]}</Row>
+        <div style={{ display: "flex", fontSize: u(10.5), color: FAINT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: sideW }}>{sub}</div>
+      </Col>
+    );
+    const score = (
+      <div style={{ display: "flex", width: u(44), justifyContent: right ? "flex-start" : "flex-end", fontFamily: ANTON, fontSize: u(19), color: ptsColor }}>
+        {p ? (mine === null ? "—" : fmtScore(mine)) : ""}
+      </div>
+    );
+    return right ? [score, info] : [info, score];
+  };
+
+  const rows = (list: { l: LineupRow | null; r: LineupRow | null }[], benched: boolean) =>
+    list.map(({ l, r }, i) => (
+      <Row key={i} style={{ height: u(FULL_ROW), gap: u(6), borderBottom: `${u(1)}px solid rgba(255,255,255,0.06)` }}>
+        {cell(l, r, false, benched)}
+        <div style={{ display: "flex", width: u(38), justifyContent: "center", fontFamily: ANTON, fontSize: u(11), letterSpacing: u(0.6), color: benched ? FAINT : SOFT, border: `${u(1)}px ${benched ? "dashed" : "solid"} rgba(255,255,255,0.12)`, borderRadius: u(6), padding: `${u(3)}px 0` }}>
+          {benched ? "BN" : SLOT_SHORT[(l ?? r)!.slot] ?? (l ?? r)!.slot}
+        </div>
+        {cell(r, l, true, benched)}
+      </Row>
+    ));
+
+  const section = (label: string, legend?: boolean) => (
+    <Row style={{ marginTop: u(16), height: u(18), gap: u(10) }}>
+      <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(12), letterSpacing: u(1.4), color: SOFT }}>{label}</div>
+      <div style={{ display: "flex", flexGrow: 1, height: u(1), background: "rgba(255,255,255,0.1)" }} />
+      {legend && (
+        <Row style={{ gap: u(5) }}>
+          <Tag u={u} kind="shoulda" />
+          <div style={{ display: "flex", fontSize: u(10.5), color: SOFT }}>belonged in the best lineup</div>
+        </Row>
+      )}
+    </Row>
+  );
+
+  const s = c.shoulda;
+  const loser = s ? c[s.loser] : null;
+  const panelLine = !s || !loser ? "" : s.verdict === "one_leg" ? `${loser.name} was one leg short.` : s.verdict === "bench_had_it" ? `${loser.name} had the win sitting on the bench.` : `The bench wouldn’t have saved ${loser.name}.`;
+  const surname = (n: string) => n.split(" ").filter((w) => !/^(Jr\.|Sr\.|II|III|IV)$/.test(w)).pop() ?? n;
+  const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`);
+  const summary = (key: "home" | "away") => {
+    const side = c[key];
+    if (!s || side.best === undefined) return null;
+    const winner = key !== s.loser;
+    const verdict = winner ? `Could’ve won by ${fmtScore(s.could_have_won_by)}` : s.verdict === "no" ? `Still loses by ${fmtScore(s.margin)}` : `Wins by ${fmtScore(s.margin)}`;
+    const detail = winner
+      ? "Won anyway"
+      : s.verdict === "one_leg" && s.swap
+        ? `Just starting ${surname(s.swap.bench_player)} over ${surname(s.swap.started_player)}`
+        : s.sitters.length
+          ? `${s.verdict === "no" ? "Even starting" : "Starting"} ${list(s.sitters.slice(0, 3).map(surname))}`
+          : "";
+    const right = key === "away";
+    return (
+      <Col style={{ width: u(220), gap: u(2), alignItems: right ? "flex-end" : "flex-start" }}>
+        <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(11), letterSpacing: u(1), color: SOFT, textTransform: "uppercase" }}>{`${side.name} · best possible`}</div>
+        <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(30), color: CREAM, lineHeight: 1.05 }}>{fmtScore(side.best)}</div>
+        <div style={{ display: "flex", fontSize: u(12), color: PEACH }}>{`Left ${fmtScore(side.left_on_bench ?? 0)} on the bench`}</div>
+        <div style={{ display: "flex", marginTop: u(4), fontFamily: ANTON, fontSize: u(15), letterSpacing: u(0.4), textTransform: "uppercase", color: !winner && s.verdict !== "no" ? ORANGE : "rgba(245,244,236,0.75)" }}>{verdict}</div>
+        <div style={{ display: "flex", fontSize: u(11.5), color: SOFT }}>{detail}</div>
+      </Col>
+    );
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width, height, background: BG, color: CREAM, fontFamily: BODY, position: "relative", padding: `${u(30)}px ${u(26)}px ${u(22)}px` }}>
+      <img alt="" src={honeycomb(width, height, u(28))} width={width} height={height} style={{ position: "absolute", top: 0, left: 0 }} />
+      <div style={{ position: "absolute", top: 0, left: 0, width, height, backgroundImage: "radial-gradient(ellipse at 50% -6%, rgba(57,255,20,0.2), rgba(57,255,20,0) 32%), radial-gradient(circle at 100% 100%, rgba(255,122,26,0.14), rgba(255,122,26,0) 30%)" }} />
+      <div style={{ position: "absolute", top: u(4), left: u(4), width: width - u(8), height: height - u(8), border: `${u(1.5)}px solid rgba(57,255,20,0.4)`, borderRadius: u(18) }} />
+      <Row style={{ justifyContent: "space-between", height: u(20) }}>
+        <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(13), letterSpacing: u(1), color: SOFT, textTransform: "uppercase" }}>{league}</div>
+        {c.status === "live" ? <Live u={u}>{`Live · Week ${c.week}`}</Live> : <Label u={u} color={GREEN}>{`Week ${c.week}${c.status === "final" ? " · Final" : ""}`}</Label>}
+      </Row>
+      <div style={{ display: "flex", height: u(52), alignItems: "flex-end" }}>
+        <Kicker u={u}>{kicker}</Kicker>
+      </div>
+      <Row style={{ height: u(118), justifyContent: "space-between", alignItems: "flex-end" }}>
+        {[c.home, c.away].map((side, i) => {
+          const leading = side === lead && c.margin > 0;
+          return (
+            <Col key={i} style={{ width: u(236), alignItems: i === 0 ? "flex-start" : "flex-end" }}>
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(66), lineHeight: 1, color: leading ? GREEN : "rgba(245,244,236,0.35)", textShadow: leading ? GLOW : "none" }}>{fmtScore(side.score)}</div>
+              <div style={{ display: "flex", marginTop: u(6), fontFamily: ANTON, fontSize: u(19), textTransform: "uppercase", color: CREAM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: u(236) }}>{side.team_name}</div>
+              <div style={{ display: "flex", fontSize: u(12), color: FAINT }}>{[side.name, side.record].filter(Boolean).join(" · ")}</div>
+            </Col>
+          );
+        })}
+      </Row>
+      {section(upcoming ? "STARTERS · PROJECTED" : "STARTERS")}
+      <Col>{rows(starters, false)}</Col>
+      {bench.length > 0 && section("BENCH", Boolean(s))}
+      {bench.length > 0 && <Col>{rows(bench, true)}</Col>}
+      {s && (
+        <Col style={{ marginTop: u(18), background: PANEL, borderRadius: u(16), padding: `${u(14)}px ${u(16)}px ${u(16)}px`, border: `${u(1.5)}px solid ${s.verdict === "no" ? LINE : "rgba(255,122,26,0.65)"}` }}>
+          <div style={{ display: "flex", fontFamily: SCRIPT, fontSize: u(28), lineHeight: 1.1, color: PEACH, textShadow: "0 0 12px rgba(255,122,26,0.6)" }}>Shoulda coulda woulda</div>
+          <div style={{ display: "flex", marginTop: u(2), fontSize: u(13), color: "rgba(245,244,236,0.8)" }}>{panelLine}</div>
+          <Row style={{ marginTop: u(12), justifyContent: "space-between", alignItems: "flex-start" }}>
+            {summary("home")}
+            {summary("away")}
+          </Row>
+        </Col>
+      )}
+      <div style={{ display: "flex", flexGrow: 1 }} />
+      <Row style={{ justifyContent: "space-between", borderTop: `${u(1)}px solid ${LINE}`, paddingTop: u(8) }}>
+        <img alt="" src={assets.emblem} width={u(84)} height={u(84)} />
+        <Col style={{ alignItems: "flex-end" }}>
+          <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(12), letterSpacing: u(1), color: SOFT, textTransform: "uppercase" }}>Get it for your league</div>
+          {assets.address && <div style={{ display: "flex", fontSize: u(10.5), color: FAINT, marginTop: u(2) }}>{assets.address}</div>}
+        </Col>
+      </Row>
+    </div>
+  );
+}
+
 export function ShareImage({ data, fmt, assets }: { data: ShareData; fmt: ShareFormat; assets: ShareAssets }) {
   const league = data.league_name;
   switch (data.kind) {
     case "matchup":
-      return <Matchup c={data.card} fmt={fmt} league={league} assets={assets} />;
+      return fmt === "full" ? <FullMatchup c={data.card} league={league} assets={assets} /> : <Matchup c={data.card} fmt={fmt} league={league} assets={assets} />;
     case "recap":
       return <Recap c={data.card} fmt={fmt} league={league} assets={assets} />;
     case "standings":

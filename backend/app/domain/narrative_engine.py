@@ -47,7 +47,7 @@ import logging
 from app import ai_usage
 from app.config import ANTHROPIC_API_KEY, DEFAULT_CHUG_RULE_NAME, DEFAULT_LEAGUE_ID
 from app.db import get_pool
-from app.domain import manager_awards, pronouns, recap_context, weekly_awards
+from app.domain import manager_awards, pronouns, recap_context, shoulda, weekly_awards
 from app.domain.team_profile import get_owner_badges
 from app.providers.anthropic_narrative import MODEL, generate_narrative
 from app.providers.nfl_scoreboard import get_week_scoreboard
@@ -274,6 +274,26 @@ def _chug_fact(side: dict, chug_by_owner: dict, rule: str) -> str | None:
     return f"{side['team_name']}'s owner has a clean {rule} chug record this season"
 
 
+async def _shoulda_facts(conn, matchups: list[dict], season: int, league_id: int, who) -> list[str]:
+    """Would the loser's bench have flipped it (app/domain/shoulda.py)?
+    One swap reads as one leg short of a parlay. Never sinks a write-up."""
+    try:
+        slots = await shoulda.slots_unless_best_ball(conn, season, league_id)
+        if not slots:
+            return []
+        facts = []
+        for m in matchups:
+            summary = shoulda.summarize(m["home"], m["away"], slots)
+            if summary:
+                fact = shoulda.write_up_fact({"home": who(m["home"]["team_name"]), "away": who(m["away"]["team_name"])}, summary)
+                if fact:
+                    facts.append(fact)
+        return facts
+    except Exception:
+        logger.exception("Shoulda facts failed")
+        return []
+
+
 async def _build_facts(conn, matchup: dict, kind: str) -> str:
     include_result = kind == "recap"
     league_id = matchup.get("league_id") or DEFAULT_LEAGUE_ID
@@ -282,6 +302,8 @@ async def _build_facts(conn, matchup: dict, kind: str) -> str:
     facts: list[str] = []
     facts += _side_facts(matchup["home"], include_result)
     facts += _side_facts(matchup["away"], include_result)
+    if include_result:
+        facts += await _shoulda_facts(conn, [matchup], season, league_id, lambda name: name)
 
     # Right-now league context: current standings rank (not just each
     # side's own record) and the league's chug-rule standing — both
@@ -568,6 +590,7 @@ async def _build_weekly_facts(conn, week_context: dict, league_id: int, kind: st
                 f"Biggest bench crime: {who(bench_crime['team_name'])} benched {bench_crime['bench_player']}, who "
                 f"outscored started player {bench_crime['started_player']} by {bench_crime['points_diff']} points"
             )
+        facts += await _shoulda_facts(conn, matchups, season, league_id, who)
 
         clutch, choke = await weekly_awards.get_clutch_choke_of_week(conn, season, week, league_id)
         if clutch:
