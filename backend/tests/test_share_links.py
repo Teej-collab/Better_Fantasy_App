@@ -277,3 +277,20 @@ async def test_the_path_card_names_teams_by_position_and_checks_the_path(monkeyp
     assert card["win"]["paths"][0]["results"] == [{"winner": 1, "loser": 2}]
     assert "424" not in str(card)
     assert await share_cards.path_card(Conn(), 1, {"season": TEST_SEASON, "team_id": 4243, "path": 2}) is None
+
+
+async def test_every_shareable_kind_can_be_saved(pool):
+    # The database's own list of kinds (share_links_kind_check) has to keep
+    # up with the builders: "path" and "bracket" shipped without it once.
+    async with pool.acquire() as conn:
+        league_id = await conn.fetchval("SELECT id FROM leagues ORDER BY id LIMIT 1")
+        for kind in share_cards.BUILDERS:
+            tr = conn.transaction()
+            await tr.start()
+            try:
+                await conn.execute(
+                    "INSERT INTO share_links (token, league_id, kind, ref) VALUES ($1, $2, $3, '{}'::jsonb)",
+                    f"t-{kind}", league_id, kind,
+                )
+            finally:
+                await tr.rollback()
