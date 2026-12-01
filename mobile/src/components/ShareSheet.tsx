@@ -9,6 +9,7 @@ import { ANTON, Elite, EliteSegmented } from '@/components/elite/Elite';
 import { Text } from '@/components/Text';
 import { Spacing } from '@/constants/theme';
 import { api, WEB_BASE_URL, type ShareRef } from '@/lib/api';
+import { multiShare } from '@/lib/multiShare';
 import { haptics } from '@/lib/haptics';
 
 // Post and Story send the picture alone; Link sends the link alone, which
@@ -65,9 +66,9 @@ function Icon({ d }: { d: string }) {
 
 // Also opened straight from a screen with its own Share button (What-If).
 // `paths`: a scenario guide's path count (Your Path), which adds "All
-// cards" (2026-12-01): one link that opens the guide and every path card
-// to swipe through. Sending them as a set of pictures needs a native
-// share module this build doesn't have; the web's dialog does send the set.
+// cards" (2026-12-01): the guide and every path card sent together, as a
+// photo stack in Messages (lib/multiShare.ts). A build without that
+// module sends one link that opens all the cards to swipe through.
 export function ShareSheet({ shareRef, title, onClose, paths = 0 }: { shareRef: ShareRef; title: string; onClose: () => void; paths?: number }) {
   const insets = useSafeAreaInsets();
   const [token, setToken] = useState<string | null>(null);
@@ -139,6 +140,18 @@ export function ShareSheet({ shareRef, title, onClose, paths = 0 }: { shareRef: 
   // the link on a build without the file module.
   async function shareOut() {
     if (!link) return;
+    if (format === 'all' && multiShare) {
+      const { File, Paths } = await import('expo-file-system');
+      const files = await Promise.all(
+        allUrls.map(async (url, i) => {
+          const dest = new File(Paths.cache, `weekend-${token}-card-${i}.png`);
+          if (dest.exists) dest.delete();
+          return (await File.downloadFileAsync(url, dest)).uri;
+        }),
+      );
+      await multiShare.shareFiles(files);
+      return;
+    }
     if (format === 'all') {
       const line = `${title}: all ${paths + 1} cards`;
       await Share.share(Platform.OS === 'ios' ? { message: line, url: link } : { message: `${line}\n${link}` });
@@ -215,7 +228,9 @@ export function ShareSheet({ shareRef, title, onClose, paths = 0 }: { shareRef: 
 
           <EliteSegmented options={formats.map((f) => ({ key: f.key, label: f.label }))} value={format} onChange={setFormat} />
           <Text style={styles.hint}>
-            {format === 'all'
+            {format === 'all' && multiShare
+              ? `Sends all ${paths + 1} cards at once, the guide and every path. In Messages they arrive as a stack to swipe through.`
+              : format === 'all'
               ? `Sends one link that opens all ${paths + 1} cards, the guide and every path, to swipe through. In the app for anyone who has it, on the web for anyone else.`
               : format === 'full' && shareRef.kind === 'standings'
               ? 'Sends the playoff picture: the standings and what this week decides for every team.'

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["WeekendShareModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.weekendshare.WeekendShareModule"]
+  }
+}
