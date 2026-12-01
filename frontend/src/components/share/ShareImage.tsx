@@ -738,8 +738,37 @@ function fullRows(c: MatchupCard) {
 
 export function fullMatchupHeight(c: MatchupCard): number {
   const { starters, bench } = fullRows(c);
-  const grid = 30 + 20 + 52 + 118 + 34 + starters.length * FULL_ROW + (bench.length ? 34 + bench.length * FULL_ROW : 0) + (c.shoulda ? 200 : 0) + 20 + 100 + 22 + 20;
+  const grid = 30 + 20 + 52 + 118 + 34 + starters.length * FULL_ROW + (bench.length ? 34 + bench.length * FULL_ROW : 0) + (c.shoulda ? 200 : 0) + scenarioPanelHeight(c) + 20 + 100 + 22 + 20;
   return Math.round(grid * 2);
+}
+
+// Playoff scenarios (2026-12-01, backend app/domain/playoff_scenarios.py):
+// plain-English lines that wrap, so the picture's height counts their
+// wrapped lines from a safe characters-per-line estimate (spare room
+// just goes to the spacer above the footer).
+const SCENARIO_LINE = 17;
+const wrapped = (lines: string[], perLine: number) => lines.reduce((h, l) => h + Math.ceil(l.length / perLine) * SCENARIO_LINE + 6, 0);
+const SIDE_PER_LINE = 32;
+
+function scenarioPanelHeight(c: MatchupCard): number {
+  const sc = c.scenarios;
+  if (!sc) return 0;
+  return 18 + 30 + 34 + 18 + 12 + 16 + Math.max(wrapped(sc.home, SIDE_PER_LINE), wrapped(sc.away, SIDE_PER_LINE));
+}
+
+function scenarioColor(line: string): string {
+  if (line.startsWith("Eliminated")) return ORANGE;
+  if (line.startsWith("Clinche") || line.startsWith("Locked")) return GREEN;
+  return FAINT;
+}
+
+function ScenarioLine({ u, line }: { u: U; line: string }) {
+  return (
+    <Row style={{ alignItems: "flex-start", gap: u(7) }}>
+      <div style={{ display: "flex", flexShrink: 0, width: u(7), height: u(7), marginTop: u(5), borderRadius: u(4), background: scenarioColor(line) }} />
+      <div style={{ display: "flex", fontSize: u(12.5), lineHeight: 1.36, color: line.startsWith("Nothing") ? FAINT : "rgba(245,244,236,0.88)" }}>{line}</div>
+    </Row>
+  );
 }
 
 function Tag({ u, kind }: { u: U; kind: "shoulda" | "sit" }) {
@@ -881,7 +910,35 @@ function FullMatchup({ c, league, assets }: { c: MatchupCard; league: string; as
           </Row>
         </Col>
       )}
-      <div style={{ display: "flex", flexGrow: 1 }} />
+      {c.scenarios && (
+        <Col style={{ marginTop: u(18), background: PANEL, borderRadius: u(16), padding: `${u(14)}px ${u(16)}px ${u(16)}px`, border: `${u(1.5)}px solid rgba(57,255,20,0.45)` }}>
+          <Row style={{ justifyContent: "space-between", alignItems: "flex-end" }}>
+            <div style={{ display: "flex", fontFamily: SCRIPT, fontSize: u(28), lineHeight: 1.1, color: GREEN, textShadow: GLOW }}>Playoff picture</div>
+            <Label u={u} color={GREEN}>{`Week ${c.scenarios.week}`}</Label>
+          </Row>
+          <div style={{ display: "flex", marginTop: u(2), fontSize: u(13), color: "rgba(245,244,236,0.8)" }}>
+            {c.scenarios.week > c.week ? `Where they stand going into Week ${c.scenarios.week}` : `What Week ${c.scenarios.week} decides`}
+          </div>
+          <Row style={{ marginTop: u(12), justifyContent: "space-between", alignItems: "flex-start" }}>
+            {(["home", "away"] as const).map((key) => (
+              <Col key={key} style={{ width: u(220), gap: u(6) }}>
+                <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(11), letterSpacing: u(1), color: SOFT, textTransform: "uppercase" }}>{c[key].name}</div>
+                {c.scenarios![key].map((line, i) => (
+                  <ScenarioLine key={i} u={u} line={line} />
+                ))}
+              </Col>
+            ))}
+          </Row>
+        </Col>
+      )}
+      <FullFooter u={u} assets={assets} />
+    </div>
+  );
+}
+
+function FullFooter({ u, assets }: { u: U; assets: ShareAssets }) {
+  return (
+    <Col style={{ flexGrow: 1, justifyContent: "flex-end" }}>
       <Row style={{ justifyContent: "space-between", borderTop: `${u(1)}px solid ${LINE}`, paddingTop: u(8) }}>
         <img alt="" src={assets.emblem} width={u(84)} height={u(84)} />
         <Col style={{ alignItems: "flex-end" }}>
@@ -889,6 +946,83 @@ function FullMatchup({ c, league, assets }: { c: MatchupCard; league: string; as
           {assets.address && <div style={{ display: "flex", fontSize: u(10.5), color: FAINT, marginTop: u(2) }}>{assets.address}</div>}
         </Col>
       </Row>
+    </Col>
+  );
+}
+
+// ---------------------------------------------------------------- full standings
+// The Playoff Picture (2026-12-01): the standings with each team's
+// scenarios for the coming week under its row, on the same tall 540 grid
+// as the full head-to-head.
+const STANDINGS_ROW = 36;
+const STANDINGS_PER_LINE = 62;
+
+function standingsLines(t: StandingsCard["teams"][number]): string[] {
+  return t.scenarios ?? [];
+}
+
+export function fullStandingsHeight(c: StandingsCard): number {
+  const cut = c.playoff_teams ?? 0;
+  const teams = c.teams.reduce((h, t) => h + STANDINGS_ROW + wrapped(standingsLines(t), STANDINGS_PER_LINE) + 8, 0);
+  const grid = 30 + 20 + 52 + 22 + 16 + 20 + teams + (cut > 0 && cut < c.teams.length ? 24 : 0) + 20 + 100 + 22 + 20;
+  return Math.round(grid * 2);
+}
+
+function FullStandings({ c, league, assets }: { c: StandingsCard; league: string; assets: ShareAssets }) {
+  const u: U = (n) => n * 2;
+  const width = FORMAT_SIZE.full.width;
+  const height = fullStandingsHeight(c);
+  const cut = c.playoff_teams ?? 0;
+  const sub = [cut > 0 ? `Top ${cut} make the playoffs` : null, c.scenario_week ? `What Week ${c.scenario_week} decides` : null].filter(Boolean).join(" · ");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width, height, background: BG, color: CREAM, fontFamily: BODY, position: "relative", padding: `${u(30)}px ${u(26)}px ${u(22)}px` }}>
+      <img alt="" src={honeycomb(width, height, u(28))} width={width} height={height} style={{ position: "absolute", top: 0, left: 0 }} />
+      <div style={{ position: "absolute", top: 0, left: 0, width, height, backgroundImage: "radial-gradient(ellipse at 50% -6%, rgba(57,255,20,0.2), rgba(57,255,20,0) 32%), radial-gradient(circle at 100% 100%, rgba(255,122,26,0.14), rgba(255,122,26,0) 30%)" }} />
+      <div style={{ position: "absolute", top: u(4), left: u(4), width: width - u(8), height: height - u(8), border: `${u(1.5)}px solid rgba(57,255,20,0.4)`, borderRadius: u(18) }} />
+      <Row style={{ justifyContent: "space-between", height: u(20) }}>
+        <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(13), letterSpacing: u(1), color: SOFT, textTransform: "uppercase" }}>{league}</div>
+        <Label u={u} color={GREEN}>{c.week ? `Week ${c.week}` : `${c.season}`}</Label>
+      </Row>
+      <div style={{ display: "flex", height: u(52), alignItems: "flex-end" }}>
+        <Title u={u}>The playoff picture</Title>
+      </div>
+      <div style={{ display: "flex", height: u(22), fontSize: u(13), color: FAINT }}>{sub}</div>
+      <Row style={{ height: u(20), marginTop: u(16), fontFamily: ANTON, fontSize: u(12), color: FAINT, letterSpacing: u(0.6) }}>
+        <div style={{ display: "flex", width: u(40) }} />
+        <div style={{ display: "flex", flexGrow: 1 }} />
+        <div style={{ display: "flex", width: u(60), justifyContent: "flex-end" }}>W-L</div>
+        <div style={{ display: "flex", width: u(70), justifyContent: "flex-end" }}>PF</div>
+      </Row>
+      {c.teams.map((t) => {
+        const inside = cut === 0 || t.seed <= cut;
+        const lines = standingsLines(t);
+        return (
+          <Col key={t.seed}>
+            {cut > 0 && t.seed === cut + 1 && (
+              <Row style={{ gap: u(10), height: u(24) }}>
+                <div style={{ display: "flex", flexGrow: 1, height: u(2), backgroundImage: `linear-gradient(90deg, ${ORANGE}, rgba(255,122,26,0))` }} />
+                <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(13), color: "#ff9a4a", letterSpacing: u(0.8), textTransform: "uppercase" }}>Playoff line</div>
+              </Row>
+            )}
+            <Row style={{ height: u(STANDINGS_ROW) }}>
+              <div style={{ display: "flex", width: u(40) }}>
+                <Hex size={24} u={u} fill={inside ? GREEN : "rgba(245,244,236,0.2)"} color={inside ? "#06110a" : CREAM}>
+                  {t.seed}
+                </Hex>
+              </div>
+              <div style={{ display: "flex", flexGrow: 1, fontWeight: 700, fontSize: u(15), color: t.status === "eliminated" ? FAINT : inside ? CREAM : SOFT }}>{t.name}</div>
+              <div style={{ display: "flex", width: u(60), justifyContent: "flex-end", fontFamily: ANTON, fontSize: u(18) }}>{t.record}</div>
+              <div style={{ display: "flex", width: u(70), justifyContent: "flex-end", fontFamily: ANTON, fontSize: u(16), color: FAINT }}>{t.points_for.toLocaleString("en-US")}</div>
+            </Row>
+            <Col style={{ paddingLeft: u(40), gap: u(6), marginBottom: u(8) }}>
+              {lines.map((line, i) => (
+                <ScenarioLine key={i} u={u} line={line} />
+              ))}
+            </Col>
+          </Col>
+        );
+      })}
+      <FullFooter u={u} assets={assets} />
     </div>
   );
 }
@@ -901,7 +1035,7 @@ export function ShareImage({ data, fmt, assets }: { data: ShareData; fmt: ShareF
     case "recap":
       return <Recap c={data.card} fmt={fmt} league={league} assets={assets} />;
     case "standings":
-      return <Standings c={data.card} fmt={fmt} league={league} assets={assets} />;
+      return fmt === "full" ? <FullStandings c={data.card} league={league} assets={assets} /> : <Standings c={data.card} fmt={fmt} league={league} assets={assets} />;
     case "power":
       return <Power c={data.card} fmt={fmt} league={league} assets={assets} />;
     case "awards":

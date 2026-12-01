@@ -17,13 +17,16 @@ when there's nothing to show yet (an unreleased recap, a week still
 being played), and the link answers 404 until there is.
 """
 import json
+import logging
 import re
 
-from app.domain import narrative_engine, power_rankings, recap_release, shoulda, weekly_awards
+from app.domain import narrative_engine, playoff_scenarios, power_rankings, recap_release, shoulda, weekly_awards
 from app.domain.matchup_context import build_matchup_detail
 from app.providers.nfl_scoreboard import get_week_scoreboard, is_week_final
 from app.queries import chug as chug_queries
 from app.queries import league as league_queries
+
+logger = logging.getLogger(__name__)
 
 _BENCH = {"BE", "IR", "TAXI"}
 _HEADSHOT = "https://sleepercdn.com/content/nfl/players/thumb/{}.jpg"
@@ -80,6 +83,16 @@ async def _goes_by(conn, league_id: int, season: int) -> dict[int, str]:
 
 def _record(wins: int, losses: int, ties: int = 0) -> str:
     return f"{wins}-{losses}" + (f"-{ties}" if ties else "")
+
+
+async def _scenarios(conn, season: int, league_id: int) -> dict | None:
+    """This week's playoff scenarios (app/domain/playoff_scenarios.py).
+    Best-effort: a card never fails because of them."""
+    try:
+        return await playoff_scenarios.get_week_scenarios(conn, season, league_id)
+    except Exception:
+        logger.warning("Playoff scenarios failed for the share card", exc_info=True)
+        return None
 
 
 async def _week_state(season: int, week: int) -> str:
@@ -198,8 +211,24 @@ async def matchup_card(conn, league_id: int, ref: dict) -> dict | None:
             }
             if summary else None
         ),
+        # What's at stake for these two in the playoff race (2026-12-01):
+        # this matchup's week while it's being played, the next week once
+        # it's final.
+        "scenarios": await _matchup_scenarios(conn, season, league_id, detail),
     }
     return out
+
+
+async def _matchup_scenarios(conn, season: int, league_id: int, detail: dict) -> dict | None:
+    if detail.get("is_playoff"):
+        return None
+    found = await _scenarios(conn, season, league_id)
+    if not found:
+        return None
+    lines = {key: found["teams"].get(detail[key]["team_id"], {}).get("lines") for key in ("home", "away")}
+    if not lines["home"] and not lines["away"]:
+        return None
+    return {"week": found["week"], "home": lines["home"] or [], "away": lines["away"] or []}
 
 
 async def _record_through(conn, league_id: int, season: int, team_id: int, week: int, include_week: bool) -> str | None:
@@ -270,10 +299,15 @@ async def standings_card(conn, league_id: int, ref: dict) -> dict | None:
         return None
     names = await _goes_by(conn, league_id, season)
     week = await conn.fetchval("SELECT current_week FROM league_state WHERE season = $1", season)
+    # The Playoff Picture (2026-12-01): each team's scenarios for the next
+    # week, shown on the Full standings picture.
+    found = await _scenarios(conn, season, league_id)
+    scenarios = (found or {}).get("teams", {})
     return {
         "season": season,
         "week": week,
         "playoff_teams": await league_queries.get_playoff_team_count(conn, season, league_id),
+        "scenario_week": found["week"] if found else None,
         "teams": [
             {
                 "seed": i,
@@ -281,6 +315,8 @@ async def standings_card(conn, league_id: int, ref: dict) -> dict | None:
                 "team_name": r["team_name"],
                 "record": _record(r["wins"], r["losses"], r["ties"]),
                 "points_for": round(float(r["points_for"] or 0)),
+                "status": scenarios.get(r["team_id"], {}).get("status"),
+                "scenarios": scenarios.get(r["team_id"], {}).get("lines", []),
             }
             for i, r in enumerate(rows, 1)
         ],

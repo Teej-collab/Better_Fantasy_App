@@ -67,7 +67,13 @@ function Icon({ d }: { d: string }) {
 export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; title: string; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [token, setToken] = useState<string | null>(null);
-  const formats = FORMATS.filter((f) => f.key !== 'full' || shareRef.kind === 'matchup');
+  // A matchup keeps one share link, so its picture's address never
+  // changes, and expo-image kept the first one drawn on disk: a link made
+  // mid-game showed that live picture, without Shoulda coulda woulda,
+  // long after the game was final (2026-12-01). Each opening of the sheet
+  // asks for a fresh picture.
+  const [openedAt] = useState(() => Date.now());
+  const formats = FORMATS.filter((f) => f.key !== 'full' || shareRef.kind === 'matchup' || shareRef.kind === 'standings');
   const [format, setFormat] = useState<Format>(formats[0].key);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -87,7 +93,7 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
   }, []);
 
   const link = token ? `${SITE}/s/${token}` : null;
-  const imageUrl = token ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}` : null;
+  const imageUrl = token ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}&v=${openedAt}` : null;
   const ratio = formats.find((f) => f.key === format)!.ratio;
 
   async function run(key: string, action: () => Promise<void>) {
@@ -146,7 +152,7 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
         <ScrollView contentContainerStyle={styles.body}>
           <View style={[styles.preview, { aspectRatio: ratio, maxHeight: format === 'story' || format === 'full' ? 420 : undefined }]}>
             {imageUrl ? (
-              <Image source={{ uri: imageUrl }} style={StyleSheet.absoluteFill} contentFit="contain" transition={150} accessibilityLabel={title} />
+              <Image source={{ uri: imageUrl }} cachePolicy="memory" style={StyleSheet.absoluteFill} contentFit="contain" transition={150} accessibilityLabel={title} />
             ) : error ? null : (
               <ActivityIndicator color={Elite.green} />
             )}
@@ -154,8 +160,10 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
 
           <EliteSegmented options={formats.map((f) => ({ key: f.key, label: f.label }))} value={format} onChange={setFormat} />
           <Text style={styles.hint}>
-            {format === 'full'
-              ? 'Sends the whole head-to-head as a picture: both lineups, both benches, and who shoulda started.'
+            {format === 'full' && shareRef.kind === 'standings'
+              ? 'Sends the playoff picture: the standings and what this week decides for every team.'
+              : format === 'full'
+              ? 'Sends the whole head-to-head as a picture: both lineups, both benches, who shoulda started, and what it means for the playoffs.'
               : format === 'post'
               ? 'Sends the picture, sized for group chats.'
               : format === 'story'

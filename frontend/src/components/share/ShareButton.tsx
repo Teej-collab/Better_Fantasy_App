@@ -8,7 +8,7 @@ import { createShareLink, FORMAT_SIZE, type ShareFormat, type ShareRef } from "@
 // unfurls into the Wide card. Never both: iMessage turned the link into a
 // second card under the picture (2026-11-11).
 const FORMATS: { key: ShareFormat; label: string; hint: string }[] = [
-  { key: "full", label: "Full", hint: "Sends the whole head-to-head as a picture: both lineups, both benches, and who shoulda started." },
+  { key: "full", label: "Full", hint: "Sends the whole head-to-head as a picture: both lineups, both benches, who shoulda started, and what it means for the playoffs." },
   { key: "post", label: "Post", hint: "Sends the picture, sized for group chats." },
   { key: "story", label: "Story", hint: "Sends the picture, full screen for stories." },
   { key: "wide", label: "Link", hint: "Sends the link. It opens as this card, and anyone can tap through, no sign-in needed." },
@@ -40,7 +40,9 @@ export function ShareButton({ shareRef, title, label = "Share ↗", className = 
 // Also opened straight from a screen with its own Share button (What-If).
 export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; title: string; onClose: () => void }) {
   const [token, setToken] = useState<string | null>(null);
-  const formats = FORMATS.filter((f) => f.key !== "full" || shareRef.kind === "matchup");
+  const formats = FORMATS.filter((f) => f.key !== "full" || shareRef.kind === "matchup" || shareRef.kind === "standings").map((f) =>
+    f.key === "full" && shareRef.kind === "standings" ? { ...f, hint: "Sends the playoff picture: the standings and what this week decides for every team." } : f,
+  );
   const [format, setFormat] = useState<ShareFormat>(formats[0].key);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -175,7 +177,7 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
             </button>
           ))}
         </div>
-        <p className="text-xs text-[#f5f4ec]/55">{FORMATS.find((f) => f.key === format)!.hint}</p>
+        <p className="text-xs text-[#f5f4ec]/55">{formats.find((f) => f.key === format)!.hint}</p>
 
         {error && <p role="alert" className="text-sm font-semibold text-red-400">{error}</p>}
         {note && <p className="text-sm font-semibold text-[#39ff14]">{note}</p>}

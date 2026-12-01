@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import { LINK_FONT, LinkCard } from "@/components/share/LinkCard";
-import { fullMatchupHeight, ShareImage, type ShareAssets } from "@/components/share/ShareImage";
+import { fullMatchupHeight, fullStandingsHeight, ShareImage, type ShareAssets } from "@/components/share/ShareImage";
 import { FORMAT_SIZE, getShareCard, type ShareFormat } from "@/lib/share";
 
 // A shared card as a PNG (2026-11-10): /s/{token}/image?f=post|story|wide.
@@ -83,10 +83,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     });
   }
 
-  // The full head-to-head is as tall as its rosters; anything else asked
-  // for "full" gets the post.
-  const shape = fmt === "full" && data.kind !== "matchup" ? "post" : fmt;
-  const size = shape === "full" && data.kind === "matchup" ? { width: FORMAT_SIZE.full.width, height: fullMatchupHeight(data.card) } : FORMAT_SIZE[shape];
+  // The full head-to-head is as tall as its rosters, the full standings as
+  // its teams and their scenarios; anything else asked for "full" gets the post.
+  const shape = fmt === "full" && data.kind !== "matchup" && data.kind !== "standings" ? "post" : fmt;
+  const size =
+    shape !== "full"
+      ? FORMAT_SIZE[shape]
+      : { width: FORMAT_SIZE.full.width, height: data.kind === "matchup" ? fullMatchupHeight(data.card) : data.kind === "standings" ? fullStandingsHeight(data.card) : FORMAT_SIZE.full.height };
   return new ImageResponse(<ShareImage data={data} fmt={shape} assets={assets} />, {
     ...size,
     fonts: fontData,

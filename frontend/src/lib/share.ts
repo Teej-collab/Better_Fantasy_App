@@ -6,8 +6,9 @@ import { ordinal } from "@/lib/bracketEngine";
 // the client call that makes one.
 
 export type ShareKind = "matchup" | "recap" | "standings" | "power" | "awards" | "champion" | "season_awards" | "chug" | "bet" | "trade" | "wheel" | "invite" | "player" | "whatif" | "survivor";
-// "full": the whole head-to-head, matchups only (2026-11-29). Its height
-// grows with the rosters (fullMatchupHeight); the size here is a stand-in.
+// "full": the whole head-to-head (2026-11-29) and the standings with every
+// team's playoff scenarios (2026-12-01). Its height grows with what's on
+// it (fullMatchupHeight, fullStandingsHeight); the size here is a stand-in.
 export type ShareFormat = "post" | "story" | "wide" | "full";
 
 export const FORMAT_SIZE: Record<ShareFormat, { width: number; height: number }> = {
@@ -67,6 +68,9 @@ export type MatchupCard = {
     swap: { bench_player: string; started_player: string; margin: number } | null;
     sitters: string[];
   } | null;
+  // What's at stake for these two in the playoff race (backend
+  // app/domain/playoff_scenarios.py): this week's, or next week's once final.
+  scenarios?: { week: number; home: string[]; away: string[] } | null;
 };
 
 export type RecapCard = {
@@ -84,7 +88,10 @@ export type StandingsCard = {
   season: number;
   week: number | null;
   playoff_teams: number | null;
-  teams: { seed: number; name: string; team_name: string; record: string; points_for: number }[];
+  // This week's playoff scenarios (backend app/domain/playoff_scenarios.py),
+  // on the Full picture. null once there's nothing left to decide.
+  scenario_week?: number | null;
+  teams: { seed: number; name: string; team_name: string; record: string; points_for: number; status?: "clinched" | "eliminated" | "alive" | null; scenarios?: string[] }[];
 };
 
 export type PowerCard = {

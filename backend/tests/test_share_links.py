@@ -67,7 +67,7 @@ async def test_a_member_shares_standings_and_anyone_can_open_it(pool):
         assert body["kind"] == "standings" and body["league_name"] == "Test League Share"
         assert {t["name"] for t in body["card"]["teams"]} == {"Kim", "Eric"}
         # First names and team names only: no ids, emails or owner records.
-        assert set(body["card"]["teams"][0]) == {"seed", "name", "team_name", "record", "points_for"}
+        assert set(body["card"]["teams"][0]) == {"seed", "name", "team_name", "record", "points_for", "status", "scenarios"}
 
 
 async def test_share_links_need_a_member_and_a_real_link(pool):
