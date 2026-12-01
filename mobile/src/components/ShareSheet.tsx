@@ -70,10 +70,15 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
   // A matchup keeps one share link, so its picture's address never
   // changes, and expo-image kept the first one drawn on disk: a link made
   // mid-game showed that live picture, without Shoulda coulda woulda,
-  // long after the game was final (2026-12-01). Each opening of the sheet
-  // asks for a fresh picture, and sends a link Messages hasn't seen, so
-  // its preview isn't the one it saved the first time (also 2026-12-01).
+  // long after the game was final (2026-12-01). So the preview isn't kept
+  // on disk (the web caches each picture a minute, the latest after that
+  // while it redraws), and each opening sends a link Messages hasn't seen,
+  // so its preview isn't the one it saved the first time. The pictures
+  // themselves keep one address each: a fresh address per opening made
+  // the web redraw Full from scratch every time, 10 seconds, and the
+  // preview gave up.
   const [openedAt] = useState(() => Date.now());
+  const [loading, setLoading] = useState(true);
   const formats = FORMATS.filter((f) => f.key !== 'full' || shareRef.kind === 'matchup' || shareRef.kind === 'standings');
   const [format, setFormat] = useState<Format>(formats[0].key);
   const [busy, setBusy] = useState<string | null>(null);
@@ -94,7 +99,15 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
   }, []);
 
   const link = token ? `${SITE}/s/${token}?v=${openedAt}` : null;
-  const imageUrl = token ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}&v=${openedAt}` : null;
+  const imageUrl = token ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}` : null;
+
+  // Every format is drawn as soon as the link exists, so the one picked
+  // next (Full is the slow one) is ready on the web by then.
+  useEffect(() => {
+    if (!token) return;
+    for (const f of formats) void fetch(`${SITE}/s/${token}/image?f=${f.key === 'link' ? 'wide' : f.key}`).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
   const ratio = formats.find((f) => f.key === format)!.ratio;
 
   async function run(key: string, action: () => Promise<void>) {
@@ -153,7 +166,22 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
         <ScrollView contentContainerStyle={styles.body}>
           <View style={[styles.preview, { aspectRatio: ratio, maxHeight: format === 'story' || format === 'full' ? 420 : undefined }]}>
             {imageUrl ? (
-              <Image source={{ uri: imageUrl }} cachePolicy="memory" style={StyleSheet.absoluteFill} contentFit="contain" transition={150} accessibilityLabel={title} />
+              <>
+                {loading && <ActivityIndicator color={Elite.green} />}
+                {/* Keyed by address, so a format still loading never shows the last one's picture. */}
+                <Image
+                  key={imageUrl}
+                  source={{ uri: imageUrl }}
+                  cachePolicy="none"
+                  style={StyleSheet.absoluteFill}
+                  contentFit="contain"
+                  transition={150}
+                  accessibilityLabel={title}
+                  onLoadStart={() => setLoading(true)}
+                  onLoad={() => setLoading(false)}
+                  onError={() => setLoading(false)}
+                />
+              </>
             ) : error ? null : (
               <ActivityIndicator color={Elite.green} />
             )}

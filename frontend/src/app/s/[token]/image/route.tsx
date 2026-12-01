@@ -10,6 +10,10 @@ import { FORMAT_SIZE, getShareCard, type ShareFormat } from "@/lib/share";
 // keeps moving; cached a minute at the edge.
 
 const DIR = path.join(process.cwd(), "public/share-fonts");
+// A minute fresh; after that the last picture goes out at once while the
+// next one draws (2026-12-01: Full takes ~10 seconds to draw, and the
+// app's preview gave up waiting).
+const CACHE = "public, max-age=60, s-maxage=60, stale-while-revalidate=600";
 let fonts: Promise<{ name: string; data: Buffer; weight: 400 | 500 | 700; style: "normal" }[]> | null = null;
 let emblem: Promise<string> | null = null;
 
@@ -80,7 +84,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     return new ImageResponse(<LinkCard data={data} photos={assets.headshots} />, {
       ...FORMAT_SIZE.wide,
       fonts: [...fontData, { name: LINK_FONT, data: big, weight: 400 as const, style: "normal" as const }],
-      headers: { "Cache-Control": "public, max-age=60, s-maxage=60" },
+      headers: { "Cache-Control": CACHE },
     });
   }
 
@@ -94,6 +98,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   return new ImageResponse(<ShareImage data={data} fmt={shape} assets={assets} />, {
     ...size,
     fonts: fontData,
-    headers: { "Cache-Control": "public, max-age=60, s-maxage=60" },
+    headers: { "Cache-Control": CACHE },
   });
 }

@@ -67,9 +67,11 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
   // A matchup keeps one share link, and Messages saves a link's preview
   // the first time it sees it: a link shared mid-game kept its live
   // score (2026-12-01). Each opening sends an address it hasn't seen.
+  // The pictures keep one address each, so the web's cache holds them
+  // (a fresh one per opening redrew Full from scratch, 10 seconds).
   const [openedAt] = useState(() => Date.now());
   const link = token ? `${window.location.origin}/s/${token}?v=${openedAt}` : null;
-  const imageUrl = token ? `/s/${token}/image?f=${format}&v=${openedAt}` : null;
+  const imageUrl = token ? `/s/${token}/image?f=${format}` : null;
   const { width, height } = FORMAT_SIZE[format];
   // Fetched ahead, so Share runs straight from the tap: Safari drops a
   // share sheet that waits on a download first.
@@ -86,6 +88,14 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
       live = false;
     };
   }, [imageUrl, format]);
+
+  // Every format is drawn as soon as the link exists, so the one picked
+  // next (Full is the slow one) is ready by then.
+  useEffect(() => {
+    if (!token) return;
+    for (const f of formats) void fetch(`/s/${token}/image?f=${f.key}`).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   async function run(key: string, action: () => Promise<void>) {
     setBusy(key);
