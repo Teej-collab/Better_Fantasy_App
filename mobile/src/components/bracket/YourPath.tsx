@@ -370,6 +370,7 @@ export function YourPath({
         <ShareSheet
           shareRef={{ kind: 'path', season, team_id: team, ...(share === 'all' ? {} : { path: share }) }}
           title={`${me?.name}'s playoff scenarios`}
+          paths={share === 'all' ? lockCount : 0}
           onClose={() => setShare(null)}
         />
       )}

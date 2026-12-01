@@ -438,7 +438,14 @@ export const api = {
   createShareLink: (ref: ShareRef) => request<{ token: string }>('/share', { method: 'POST', body: JSON.stringify(ref) }),
   // Public: what a share link shows and what it points at (app/s/[token].tsx).
   sharedCard: (token: string) =>
-    request<{ kind: string; league_name: string; league_id: number; ref: Record<string, string | number>; card: { invite_code?: string; join_code?: string } }>(
+    request<{
+      kind: string;
+      league_name: string;
+      league_id: number;
+      ref: Record<string, string | number>;
+      // Only what the app's link screen reads; a scenario guide's paths and names.
+      card: { invite_code?: string; join_code?: string; path?: number | null; win?: { paths: unknown[] } | null; names?: string[]; team?: number };
+    }>(
       `/share/${encodeURIComponent(token)}`,
     ),
   shareToLeagueChat: (body: string) =>

@@ -14,7 +14,7 @@ import { haptics } from '@/lib/haptics';
 // Post and Story send the picture alone; Link sends the link alone, which
 // unfurls into the Wide card. Never both: iMessage turned the link into a
 // second card under the picture (2026-11-11).
-type Format = 'full' | 'post' | 'story' | 'link';
+type Format = 'all' | 'full' | 'post' | 'story' | 'link';
 
 const SITE = WEB_BASE_URL || 'https://weekend-league-web.vercel.app';
 // The link card first (2026-11-17): one line of text and one link that
@@ -64,7 +64,11 @@ function Icon({ d }: { d: string }) {
 }
 
 // Also opened straight from a screen with its own Share button (What-If).
-export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; title: string; onClose: () => void }) {
+// `paths`: a scenario guide's path count (Your Path), which adds "All
+// cards" (2026-12-01): one link that opens the guide and every path card
+// to swipe through. Sending them as a set of pictures needs a native
+// share module this build doesn't have; the web's dialog does send the set.
+export function ShareSheet({ shareRef, title, onClose, paths = 0 }: { shareRef: ShareRef; title: string; onClose: () => void; paths?: number }) {
   const insets = useSafeAreaInsets();
   const [token, setToken] = useState<string | null>(null);
   // A matchup keeps one share link, so its picture's address never
@@ -79,7 +83,10 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
   // preview gave up.
   const [openedAt] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
-  const formats = FORMATS.filter((f) => f.key !== 'full' || shareRef.kind === 'matchup' || shareRef.kind === 'standings');
+  const formats = [
+    ...(paths > 0 ? [{ key: 'all' as const, label: 'All cards', ratio: 1080 / 1350 }] : []),
+    ...FORMATS.filter((f) => f.key !== 'full' || shareRef.kind === 'matchup' || shareRef.kind === 'standings'),
+  ];
   const [format, setFormat] = useState<Format>(formats[0].key);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -99,13 +106,16 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
   }, []);
 
   const link = token ? `${SITE}/s/${token}?v=${openedAt}` : null;
-  const imageUrl = token ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}` : null;
+  const imageUrl = token && format !== 'all' ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}` : null;
+  // All cards: the guide, then each path (the image route's p picks one).
+  const allUrls = token ? [`${SITE}/s/${token}/image?f=post`, ...Array.from({ length: paths }, (_, i) => `${SITE}/s/${token}/image?f=post&p=${i + 1}`)] : [];
 
   // Every format is drawn as soon as the link exists, so the one picked
   // next (Full is the slow one) is ready on the web by then.
   useEffect(() => {
     if (!token) return;
-    for (const f of formats) void fetch(`${SITE}/s/${token}/image?f=${f.key === 'link' ? 'wide' : f.key}`).catch(() => undefined);
+    for (const f of formats) if (f.key !== 'all') void fetch(`${SITE}/s/${token}/image?f=${f.key === 'link' ? 'wide' : f.key}`).catch(() => undefined);
+    for (const url of allUrls.slice(1)) void fetch(url).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
   const ratio = formats.find((f) => f.key === format)!.ratio;
@@ -128,7 +138,13 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
   // Image…): the picture alone, or for Link the link alone. Falls back to
   // the link on a build without the file module.
   async function shareOut() {
-    if (!link || !imageUrl) return;
+    if (!link) return;
+    if (format === 'all') {
+      const line = `${title}: all ${paths + 1} cards`;
+      await Share.share(Platform.OS === 'ios' ? { message: line, url: link } : { message: `${line}\n${link}` });
+      return;
+    }
+    if (!imageUrl) return;
     if (format === 'link') {
       // iOS: the link as its own item, so Messages shows the card under the text.
       await Share.share(Platform.OS === 'ios' ? { message: title, url: link } : { message: `${title}\n${link}` });
@@ -164,6 +180,15 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
+          {format === 'all' ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={262} decelerationRate="fast" contentContainerStyle={{ gap: 12 }}>
+              {allUrls.map((url, i) => (
+                <View key={url} style={[styles.preview, styles.allCard]}>
+                  <Image source={{ uri: url }} cachePolicy="none" style={StyleSheet.absoluteFill} contentFit="contain" transition={150} accessibilityLabel={i === 0 ? `${title}: the guide` : `${title}: path ${i}`} />
+                </View>
+              ))}
+            </ScrollView>
+          ) : (
           <View style={[styles.preview, { aspectRatio: ratio, maxHeight: format === 'story' || format === 'full' ? 420 : undefined }]}>
             {imageUrl ? (
               <>
@@ -186,10 +211,13 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
               <ActivityIndicator color={Elite.green} />
             )}
           </View>
+          )}
 
           <EliteSegmented options={formats.map((f) => ({ key: f.key, label: f.label }))} value={format} onChange={setFormat} />
           <Text style={styles.hint}>
-            {format === 'full' && shareRef.kind === 'standings'
+            {format === 'all'
+              ? `Sends one link that opens all ${paths + 1} cards, the guide and every path, to swipe through. In the app for anyone who has it, on the web for anyone else.`
+              : format === 'full' && shareRef.kind === 'standings'
               ? 'Sends the playoff picture: the standings and what this week decides for every team.'
               : format === 'full'
               ? 'Sends the whole head-to-head as a picture: both lineups, both benches, who shoulda started, and what it means for the playoffs.'
@@ -263,6 +291,7 @@ const styles = StyleSheet.create({
   close: { width: 44, height: 44, borderRadius: 14, backgroundColor: Elite.card, borderWidth: 1, borderColor: Elite.line, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.lg },
   preview: { width: '100%', alignSelf: 'center', borderRadius: 18, backgroundColor: Elite.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  allCard: { width: 250, aspectRatio: 1080 / 1350 },
   hint: { color: Elite.faint, fontSize: 13, lineHeight: 18 },
   error: { color: '#f87171', fontSize: 14, fontWeight: '600' },
   note: { color: Elite.green, fontSize: 14, fontWeight: '600' },

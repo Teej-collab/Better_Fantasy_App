@@ -69,8 +69,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   const { token } = await params;
   const f = new URL(request.url).searchParams.get("f");
   const fmt: ShareFormat = f === "story" || f === "wide" || f === "full" ? f : "post";
-  const data = await getShareCard(token);
-  if (!data) return new Response("Not found", { status: 404 });
+  const found = await getShareCard(token);
+  if (!found) return new Response("Not found", { status: 404 });
+  // A scenario guide's link draws any one of its path cards too (?p=2),
+  // so "All cards" and the swipeable page need only the one link.
+  const p = Number(new URL(request.url).searchParams.get("p"));
+  const data =
+    found.kind === "path" && Number.isInteger(p) && p >= 1 && p <= (found.card.win?.paths.length ?? 0)
+      ? { ...found, card: { ...found.card, path: p } }
+      : found;
 
   const headshotUrls = [...new Set(headshotsIn(data.card))];
   const [fontData, emblemSrc, shots] = await Promise.all([loadFonts(), loadEmblem(), Promise.all(headshotUrls.map(inline))]);

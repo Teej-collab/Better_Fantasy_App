@@ -37,13 +37,21 @@ export function ShareButton({ shareRef, title, label = "Share ↗", className = 
   );
 }
 
+type Choice = ShareFormat | "all";
+
 // Also opened straight from a screen with its own Share button (What-If).
-export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; title: string; onClose: () => void }) {
+// `paths`: a scenario guide's path count (Your Path), which adds "All
+// cards": the guide and every path card sent together, so they arrive
+// as one set to swipe through (2026-12-01).
+export function ShareDialog({ shareRef, title, onClose, paths = 0 }: { shareRef: ShareRef; title: string; onClose: () => void; paths?: number }) {
   const [token, setToken] = useState<string | null>(null);
-  const formats = FORMATS.filter((f) => f.key !== "full" || shareRef.kind === "matchup" || shareRef.kind === "standings").map((f) =>
-    f.key === "full" && shareRef.kind === "standings" ? { ...f, hint: "Sends the playoff picture: the standings and what this week decides for every team." } : f,
-  );
-  const [format, setFormat] = useState<ShareFormat>(formats[0].key);
+  const formats: { key: Choice; label: string; hint: string }[] = [
+    ...(paths > 0 ? [{ key: "all" as const, label: "All cards", hint: `Sends all ${paths + 1} cards at once: the guide and every path, as a set to swipe through.` }] : []),
+    ...FORMATS.filter((f) => f.key !== "full" || shareRef.kind === "matchup" || shareRef.kind === "standings").map((f) =>
+      f.key === "full" && shareRef.kind === "standings" ? { ...f, hint: "Sends the playoff picture: the standings and what this week decides for every team." } : f,
+    ),
+  ];
+  const [format, setFormat] = useState<Choice>(formats[0].key);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,8 +79,10 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
   // (a fresh one per opening redrew Full from scratch, 10 seconds).
   const [openedAt] = useState(() => Date.now());
   const link = token ? `${window.location.origin}/s/${token}?v=${openedAt}` : null;
-  const imageUrl = token ? `/s/${token}/image?f=${format}` : null;
-  const { width, height } = FORMAT_SIZE[format];
+  const imageUrl = token && format !== "all" ? `/s/${token}/image?f=${format}` : null;
+  // All cards: the guide, then each path (the image route's p picks one).
+  const allUrls = token ? [`/s/${token}/image?f=post`, ...Array.from({ length: paths }, (_, i) => `/s/${token}/image?f=post&p=${i + 1}`)] : [];
+  const { width, height } = FORMAT_SIZE[format === "all" ? "post" : format];
   // Fetched ahead, so Share runs straight from the tap: Safari drops a
   // share sheet that waits on a download first.
   const [file, setFile] = useState<{ url: string; file: File } | null>(null);
@@ -93,7 +103,8 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
   // next (Full is the slow one) is ready by then.
   useEffect(() => {
     if (!token) return;
-    for (const f of formats) void fetch(`/s/${token}/image?f=${f.key}`).catch(() => undefined);
+    for (const f of formats) if (f.key !== "all") void fetch(`/s/${token}/image?f=${f.key}`).catch(() => undefined);
+    for (const url of allUrls.slice(1)) void fetch(url).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -117,9 +128,25 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
     return new File([await res.blob()], `the-weekend-${format}.png`, { type: "image/png" });
   }
 
+  async function allFiles(): Promise<File[]> {
+    return Promise.all(
+      allUrls.map(async (url, i) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Couldn't load the cards.");
+        return new File([await res.blob()], i === 0 ? "the-weekend-scenarios.png" : `the-weekend-path-${i}.png`, { type: "image/png" });
+      }),
+    );
+  }
+
   // The phone's own share sheet with the image attached where the
   // browser allows it, else just the link.
   async function shareOut() {
+    if (format === "all") {
+      const files = await allFiles();
+      if (navigator.canShare?.({ files })) await navigator.share({ files });
+      else await download();
+      return;
+    }
     if (format === "wide") {
       if (navigator.share) await navigator.share({ url: link! });
       else {
@@ -134,14 +161,22 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
   }
 
   async function download() {
-    const image = await imageFile();
+    if (format === "all") {
+      for (const image of await allFiles()) save(image);
+      setNote("Saved.");
+      return;
+    }
+    save(await imageFile());
+    setNote("Saved.");
+  }
+
+  function save(image: File) {
     const url = URL.createObjectURL(image);
     const a = document.createElement("a");
     a.href = url;
     a.download = image.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setNote("Saved.");
   }
 
   const btn = "flex min-h-11 flex-1 items-center justify-center rounded-xl border px-3 text-sm font-bold disabled:opacity-50";
@@ -166,6 +201,15 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
           </button>
         </div>
 
+        {format === "all" ? (
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1" aria-label="All cards">
+            {allUrls.map((url, i) => (
+              // eslint-disable-next-line @next/next/no-img-element -- our own image route, already the right size
+              <img key={url} src={url} alt={i === 0 ? `${title}: the guide` : `${title}: path ${i}`} width={1080} height={1350} className="h-auto w-[78%] shrink-0 snap-center rounded-[18px] bg-[#141a22]" />
+            ))}
+            {!token && !error && <span className="text-sm text-[#f5f4ec]/50">Making the cards…</span>}
+          </div>
+        ) : (
         <div className="mx-auto flex w-full items-center justify-center overflow-hidden rounded-[18px] bg-[#141a22]" style={{ aspectRatio: `${width} / ${height}`, maxHeight: format === "story" || format === "full" ? 440 : undefined, maxWidth: format === "story" ? 248 : format === "full" ? 176 : undefined }}>
           {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- our own image route, already the right size
@@ -174,6 +218,7 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
             !error && <span className="text-sm text-[#f5f4ec]/50">Making the card…</span>
           )}
         </div>
+        )}
 
         <div role="radiogroup" aria-label="Format" className="grid grid-cols-3 gap-2">
           {formats.map((f) => (

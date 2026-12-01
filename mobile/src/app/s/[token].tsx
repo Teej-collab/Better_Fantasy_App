@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/Text';
 import { Colors, Spacing } from '@/constants/theme';
@@ -10,9 +10,17 @@ import { queryClient, useMe } from '@/lib/queries';
 
 // A shared card's link (…/s/TOKEN) opening the app (2026-11-17): look up
 // what it shows and go straight there, switching to its league first.
-// Someone outside that league sees the card itself instead.
+// Someone outside that league sees the card itself instead. A scenario
+// guide (2026-12-01) opens as its cards to swipe through, for everyone,
+// with the full Your Path a tap away for the league's members.
 
-type Shared = { kind: string; league_name: string; league_id: number; ref: Record<string, string | number>; card: { invite_code?: string; join_code?: string } };
+type Shared = {
+  kind: string;
+  league_name: string;
+  league_id: number;
+  ref: Record<string, string | number>;
+  card: { invite_code?: string; join_code?: string; path?: number | null; win?: { paths: unknown[] } | null; names?: string[]; team?: number };
+};
 
 function screenFor(s: Shared): Href | null {
   const r = s.ref;
@@ -41,6 +49,10 @@ function screenFor(s: Shared): Href | null {
       return { pathname: '/player/[id]', params: { id: String(r.player_id) } };
     case 'whatif':
       return { pathname: '/league', params: { section: 'standings', view: 'playoffs', mode: 'whatif', w: String(r.scenario) } } as unknown as Href;
+    case 'bracket':
+      return { pathname: '/league', params: { section: 'standings', view: 'playoffs' } } as unknown as Href;
+    case 'path':
+      return { pathname: '/league', params: { section: 'standings', view: 'playoffs', mode: 'path' } } as unknown as Href;
     default:
       return null;
   }
@@ -50,7 +62,10 @@ export default function SharedLinkScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const me = useMe().data;
   const [outside, setOutside] = useState<Shared | null>(null);
+  const [guide, setGuide] = useState<Shared | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const { width } = useWindowDimensions();
 
   useEffect(() => {
     if (!token || me === undefined) return;
@@ -69,6 +84,11 @@ export default function SharedLinkScreen() {
           );
           if (!live) return;
           router.replace((mine ? `/survivor/${poolId}` : `/survivor?join=${encodeURIComponent(shared.card.join_code)}`) as Href);
+          return;
+        }
+        // A whole scenario guide: its cards to swipe through.
+        if (shared.kind === 'path' && !shared.card.path && (shared.card.win?.paths.length ?? 0) > 0) {
+          setGuide(shared);
           return;
         }
         if (shared.kind === 'invite' && shared.card.invite_code) {
@@ -100,6 +120,49 @@ export default function SharedLinkScreen() {
     };
   }, [token, me]);
 
+  async function openPath(shared: Shared) {
+    setOpening(true);
+    try {
+      if (me && me.active_league_id !== shared.league_id) {
+        await api.selectLeague(shared.league_id);
+        await queryClient.invalidateQueries();
+      }
+      router.replace(screenFor(shared)!);
+    } catch {
+      setError(`You're not in ${shared.league_name}.`);
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  if (guide) {
+    const count = (guide.card.win?.paths.length ?? 0) + 1;
+    const cardW = width - 48;
+    const who = guide.card.names && guide.card.team !== undefined ? guide.card.names[guide.card.team] : null;
+    return (
+      <View style={styles.guide}>
+        <Stack.Screen options={{ title: who ? `${who}'s scenarios` : 'Scenarios' }} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardW + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingHorizontal: 24 }}>
+          {Array.from({ length: count }, (_, n) => (
+            <Image
+              key={n}
+              source={{ uri: `${WEB_BASE_URL}/s/${token}/image?f=post${n ? `&p=${n}` : ''}` }}
+              style={{ width: cardW, aspectRatio: 1080 / 1350, borderRadius: 22 }}
+              contentFit="contain"
+              transition={150}
+              accessibilityLabel={n ? `Path ${n}` : 'The scenario guide'}
+            />
+          ))}
+        </ScrollView>
+        <Text style={styles.note}>Swipe for all {count} cards →</Text>
+        <Pressable onPress={() => void openPath(guide)} disabled={opening} accessibilityRole="button" style={styles.open}>
+          <Text style={styles.openText}>{opening ? 'Opening…' : 'Open Your Path'}</Text>
+        </Pressable>
+        {error && <Text style={styles.note}>{error}</Text>}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ title: outside?.league_name ?? 'Shared' }} />
@@ -122,4 +185,7 @@ const styles = StyleSheet.create({
   card: { width: '100%', gap: Spacing.md, alignItems: 'center' },
   image: { width: '100%', aspectRatio: 1080 / 1350, borderRadius: 22 },
   note: { color: Colors.textSecondary, fontSize: 14, textAlign: 'center' },
+  guide: { flex: 1, backgroundColor: Colors.bg, justifyContent: 'center', gap: Spacing.md },
+  open: { alignSelf: 'center', minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: Colors.accent, alignItems: 'center', justifyContent: 'center' },
+  openText: { color: Colors.bg, fontSize: 15, fontWeight: '800' },
 });

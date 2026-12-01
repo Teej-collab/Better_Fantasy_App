@@ -44,8 +44,28 @@ export default async function SharedCardPage({ params }: Props) {
         </h1>
       </div>
 
-      {/* eslint-disable-next-line @next/next/no-img-element -- the card is drawn by our own image route at a fixed size */}
-      <img src={`/s/${token}/image?f=post`} alt={title} width={1080} height={1350} className="h-auto w-full rounded-[22px] shadow-[0_0_34px_rgba(57,255,20,.15)]" />
+      {data.kind === "path" && data.card.path === null && (data.card.win?.paths.length ?? 0) > 0 ? (
+        // A whole scenario guide: the guide, then each path card, to swipe through.
+        <section className="flex flex-col gap-2" aria-label="Scenario cards">
+          <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
+            {[0, ...data.card.win!.paths.map((_, i) => i + 1)].map((n) => (
+              // eslint-disable-next-line @next/next/no-img-element -- the card is drawn by our own image route at a fixed size
+              <img
+                key={n}
+                src={`/s/${token}/image?f=post${n ? `&p=${n}` : ""}`}
+                alt={n ? `${title}: path ${n}` : title}
+                width={1080}
+                height={1350}
+                className="h-auto w-[88%] shrink-0 snap-center rounded-[22px] shadow-[0_0_34px_rgba(57,255,20,.15)]"
+              />
+            ))}
+          </div>
+          <p className="text-center text-sm text-[#f5f4ec]/60">Swipe for all {data.card.win!.paths.length + 1} cards →</p>
+        </section>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- the card is drawn by our own image route at a fixed size
+        <img src={`/s/${token}/image?f=post`} alt={title} width={1080} height={1350} className="h-auto w-full rounded-[22px] shadow-[0_0_34px_rgba(57,255,20,.15)]" />
+      )}
 
       {data.kind === "recap" && (
         <section className="rounded-[22px] border border-white/10 bg-[#141a22] p-5">
@@ -96,7 +116,15 @@ export default async function SharedCardPage({ params }: Props) {
           Start your league
         </Link>
         <Link
-          href={data.kind === "whatif" ? `/standings?view=playoffs&mode=whatif&w=${encodeURIComponent(data.card.scenario)}` : "/"}
+          href={
+            data.kind === "whatif"
+              ? `/standings?view=playoffs&mode=whatif&w=${encodeURIComponent(data.card.scenario)}`
+              : data.kind === "path"
+                ? "/standings?view=playoffs&mode=path"
+                : data.kind === "bracket"
+                  ? "/standings?view=playoffs"
+                  : "/"
+          }
           className="text-center text-sm font-semibold text-[#f5f4ec]/70 hover:text-[#39ff14]"
         >
           Already in {data.league_name}? Open The Weekend
