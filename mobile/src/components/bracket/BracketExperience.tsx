@@ -3,8 +3,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { FullBracket } from '@/components/bracket/FullBracket';
 import { PathView } from '@/components/bracket/PathView';
+import { ProjectionBoard } from '@/components/bracket/ProjectionBoard';
 import { WhatIfView } from '@/components/bracket/WhatIfView';
 import { ShareSheet } from '@/components/ShareSheet';
 import { Text } from '@/components/Text';
@@ -23,17 +23,19 @@ import {
   type Scenario,
   type WorldTeam,
 } from '@/lib/bracketEngine';
+import { boardGames, lastPlayedWeek, todayWorld } from '@/lib/bracketBoard';
 import { haptics } from '@/lib/haptics';
 import { useMe, usePlayoffOdds, usePlayoffWorld, useSeasons } from '@/lib/queries';
 
 // The Bracket (2026-10): one world — reality or the user's what-if —
 // shown three ways, switched from the pill in the top left: the Bracket
-// (Round 1, swipe to Round 2), Your Path (the Tower) and What-If. A
+// (drawn like a CFP projection graphic since 2026-12-01, ProjectionBoard),
+// Your Path (the Tower) and What-If. A
 // shared what-if opens straight into its world (?w=, the web's format).
 
 type Mode = 'full' | 'path' | 'whatif';
 const MODES: { key: Mode; label: string; hint: string }[] = [
-  { key: 'full', label: 'Bracket', hint: 'Round 1, then swipe to Round 2' },
+  { key: 'full', label: 'Bracket', hint: 'Every bracket, start to finish' },
   { key: 'path', label: 'Your Path', hint: 'Ride the elevator to where a team finishes' },
   { key: 'whatif', label: 'What-If', hint: 'Flip results, pick winners, share it' },
 ];
@@ -91,9 +93,12 @@ export function BracketExperience({
     () => (world ? buildWorld(world, scenario, (altOdds ?? realOdds)?.teams) : null),
     [world, scenario, altOdds, realOdds],
   );
+  // The Bracket tab seeds teams as the standings stand today ("if the
+  // season ended today"), not from the simulated seasons.
+  const today = useMemo(() => (world ? buildWorld(todayWorld(world)) : null), [world]);
 
   if (q.isPending || season === null) return <LoadingState />;
-  if (!world || !base || !alt) return <MessageState message="The bracket appears once the league's playoff settings are in place." />;
+  if (!world || !base || !alt || !today) return <MessageState message="The bracket appears once the league's playoff settings are in place." />;
 
   const teams: Record<number, WorldTeam> = {};
   for (const t of world.teams) teams[t.team_id] = t;
@@ -103,6 +108,9 @@ export function BracketExperience({
   const records: Record<number, string> = {};
   for (const r of shown.standings) records[r.team_id] = recordOf(r);
   const current = MODES.find((m) => m.key === mode)!;
+  const board = isEmpty(scenario) ? today : alt;
+  const boardRecords: Record<number, string> = {};
+  for (const r of board.standings) boardRecords[r.team_id] = recordOf(r);
 
   const changeScenario = (s: Scenario) => {
     setScenario(s);
@@ -147,11 +155,13 @@ export function BracketExperience({
               <Path d="M6 9l6 6 6-6" />
             </Svg>
           </Pressable>
-          <Text style={styles.status} numberOfLines={2}>
-            {world.status === 'live'
-              ? 'Live — real results, favorites for what’s left'
-              : 'Projected from 10,000 simulated seasons · playoff games go to the favorite'}
-          </Text>
+          {mode !== 'full' && (
+            <Text style={styles.status} numberOfLines={2}>
+              {world.status === 'live'
+                ? 'Live — real results, favorites for what’s left'
+                : 'Projected from 10,000 simulated seasons · playoff games go to the favorite'}
+            </Text>
+          )}
         </View>
 
         {!isEmpty(scenario) && mode !== 'whatif' && (
@@ -169,7 +179,22 @@ export function BracketExperience({
           </View>
         )}
 
-        {mode === 'full' && <FullBracket world={world} w={shown} teams={teams} records={records} me={meId} />}
+        {mode === 'full' && (
+          <ProjectionBoard
+            world={world}
+            games={boardGames(board)}
+            teams={teams}
+            records={boardRecords}
+            me={meId}
+            season={season}
+            week={lastPlayedWeek(world)}
+            whatIf={!isEmpty(scenario)}
+            onTeam={(t) => {
+              setPathChoice(t);
+              setMode('path');
+            }}
+          />
+        )}
         {mode === 'path' && (
           <PathView world={world} w={shown} teams={teams} records={records} team={pathChoice !== null && teams[pathChoice] ? pathChoice : meId} onTeam={setPathChoice} />
         )}

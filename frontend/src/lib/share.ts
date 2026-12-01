@@ -5,7 +5,7 @@ import { ordinal } from "@/lib/bracketEngine";
 // GET /share/{token} returns (backend app/domain/share_cards.py) and
 // the client call that makes one.
 
-export type ShareKind = "matchup" | "recap" | "standings" | "power" | "awards" | "champion" | "season_awards" | "chug" | "bet" | "trade" | "wheel" | "invite" | "player" | "whatif" | "survivor";
+export type ShareKind = "matchup" | "recap" | "standings" | "power" | "awards" | "champion" | "season_awards" | "chug" | "bet" | "trade" | "wheel" | "invite" | "player" | "whatif" | "survivor" | "bracket";
 // "full": the whole head-to-head (2026-11-29) and the standings with every
 // team's playoff scenarios (2026-12-01). Its height grows with what's on
 // it (fullMatchupHeight, fullStandingsHeight); the size here is a stand-in.
@@ -161,6 +161,18 @@ export type WhatIfCard = { season: number; scenario: string; name: string; team_
 
 export type SurvivorCard = { pool_id: number; season: number; name: string; join_code: string; start_week: number; lives: number; entries: number; alive: number; league_only: boolean };
 
+// The bracket as a CFP projection graphic (2026-12-01, backend
+// share_cards.bracket_card): teams by list position (games' a/b/winner
+// point into `teams`), laid out by lib/bracketBoard.ts.
+export type BracketCard = {
+  season: number;
+  status: "projected" | "live";
+  week: number | null;
+  regular_season_last_week: number | null;
+  teams: { name: string; team_name: string; record: string; logo: string | null }[];
+  games: import("@/lib/bracketBoard").BoardGame[];
+};
+
 export type ShareData =
   | { kind: "matchup"; league_name: string; card: MatchupCard }
   | { kind: "recap"; league_name: string; card: RecapCard }
@@ -176,7 +188,8 @@ export type ShareData =
   | { kind: "invite"; league_name: string; card: InviteCard }
   | { kind: "player"; league_name: string; card: PlayerCard }
   | { kind: "whatif"; league_name: string; card: WhatIfCard }
-  | { kind: "survivor"; league_name: string; card: SurvivorCard };
+  | { kind: "survivor"; league_name: string; card: SurvivorCard }
+  | { kind: "bracket"; league_name: string; card: BracketCard };
 
 /** Server-side: the card behind a share link, or null. Public, no session. */
 export async function getShareCard(token: string): Promise<ShareData | null> {
@@ -240,6 +253,10 @@ export function shareTitle(data: ShareData): string {
       return `What if… ${whatIfLine(data.card)}`;
     case "survivor":
       return `Join "${data.card.name}", a survivor pool on The Weekend`;
+    case "bracket":
+      return data.card.status === "projected" && data.card.week
+        ? `${data.league_name} bracket projection after Week ${data.card.week}`
+        : `${data.league_name} playoff bracket`;
   }
 }
 

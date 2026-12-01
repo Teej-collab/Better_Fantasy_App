@@ -42,6 +42,7 @@ _REF_FIELDS = {
     "player": ("game_id", "player_id"),
     "whatif": ("season", "scenario", "team_id", "record", "seed"),
     "survivor": ("pool_id",),
+    "bracket": ("season",),
 }
 # Kept in the ref when sent, but not required: a what-if may not say
 # where the team finishes.

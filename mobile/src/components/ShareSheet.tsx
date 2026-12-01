@@ -71,7 +71,8 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
   // changes, and expo-image kept the first one drawn on disk: a link made
   // mid-game showed that live picture, without Shoulda coulda woulda,
   // long after the game was final (2026-12-01). Each opening of the sheet
-  // asks for a fresh picture.
+  // asks for a fresh picture, and sends a link Messages hasn't seen, so
+  // its preview isn't the one it saved the first time (also 2026-12-01).
   const [openedAt] = useState(() => Date.now());
   const formats = FORMATS.filter((f) => f.key !== 'full' || shareRef.kind === 'matchup' || shareRef.kind === 'standings');
   const [format, setFormat] = useState<Format>(formats[0].key);
@@ -92,7 +93,7 @@ export function ShareSheet({ shareRef, title, onClose }: { shareRef: ShareRef; t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const link = token ? `${SITE}/s/${token}` : null;
+  const link = token ? `${SITE}/s/${token}?v=${openedAt}` : null;
   const imageUrl = token ? `${SITE}/s/${token}/image?f=${format === 'link' ? 'wide' : format}&v=${openedAt}` : null;
   const ratio = formats.find((f) => f.key === format)!.ratio;
 

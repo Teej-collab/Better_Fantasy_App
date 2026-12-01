@@ -64,8 +64,12 @@ export function ShareDialog({ shareRef, title, onClose }: { shareRef: ShareRef; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const link = token ? `${window.location.origin}/s/${token}` : null;
-  const imageUrl = token ? `/s/${token}/image?f=${format}` : null;
+  // A matchup keeps one share link, and Messages saves a link's preview
+  // the first time it sees it: a link shared mid-game kept its live
+  // score (2026-12-01). Each opening sends an address it hasn't seen.
+  const [openedAt] = useState(() => Date.now());
+  const link = token ? `${window.location.origin}/s/${token}?v=${openedAt}` : null;
+  const imageUrl = token ? `/s/${token}/image?f=${format}&v=${openedAt}` : null;
   const { width, height } = FORMAT_SIZE[format];
   // Fetched ahead, so Share runs straight from the tap: Safari drops a
   // share sheet that waits on a download first.

@@ -51,11 +51,12 @@ async function inline(url: string): Promise<string | null> {
   }
 }
 
-// Every player photo anywhere on the card (stars, bet legs, trade sides…).
+// Every player photo and team logo anywhere on the card (stars, bet legs,
+// trade sides, the bracket…).
 function headshotsIn(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(headshotsIn);
   if (value && typeof value === "object") {
-    return Object.entries(value).flatMap(([k, v]) => (k === "headshot" && typeof v === "string" ? [v] : headshotsIn(v)));
+    return Object.entries(value).flatMap(([k, v]) => ((k === "headshot" || k === "logo") && typeof v === "string" ? [v] : headshotsIn(v)));
   }
   return [];
 }

@@ -210,3 +210,41 @@ async def test_a_survivor_pool_shares_as_an_invite_card(pool):
         assert (await client.post("/share", json={"kind": "survivor", "pool_id": 999999999})).status_code == 404
         async with pool.acquire() as conn:
             await conn.execute("DELETE FROM survivor_pools WHERE id = $1", pool_id)
+
+
+async def test_the_bracket_card_seeds_today_and_hides_team_ids(monkeypatch):
+    from app.domain.playoffs import bracket_spec
+
+    spec = [{**g, "weeks": [14, 15], "toilet_bowl": bool(g.get("toilet_bowl")), "places": g.get("places"),
+             "team_a_id": None, "team_b_id": None, "team_a_seed": None, "team_b_seed": None, "winner_team_id": None}
+            for g in bracket_spec(4, 6)]
+    world = {
+        "status": "projected", "regular_season_last_week": 13, "games": spec,
+        "teams": [{"team_id": 4240 + i, "logo_url": None} for i in range(6)],
+        "schedule": [{"week": 12, "played": True}, {"week": 13, "played": False}],
+    }
+    # Standings as they stand: team 4245 leads, 4240 is last.
+    rows = [{"team_id": 4245 - i, "owner_name": f"Owner{i} X", "team_name": f"Team {i}", "wins": 9 - i, "losses": 3 + i, "ties": 0} for i in range(6)]
+
+    async def fake_world(conn, season, league_id):
+        return world
+
+    async def fake_standings(conn, season, league_id):
+        return rows
+
+    class Conn:
+        async def fetch(self, *args):
+            return []
+
+    monkeypatch.setattr(share_cards.playoffs, "get_playoff_world", fake_world)
+    monkeypatch.setattr(share_cards.league_queries, "get_standings", fake_standings)
+    card = await share_cards.bracket_card(Conn(), 1, {"season": TEST_SEASON})
+
+    assert card["week"] == 12 and card["status"] == "projected"
+    assert [t["name"] for t in card["teams"]][:2] == ["Owner0", "Owner1"]
+    sf1 = next(g for g in card["games"] if g["code"] == "SF1")
+    # The 1 seed (list position 0) plays the 4 seed; no game is settled yet.
+    assert (sf1["a"], sf1["b"], sf1["seedA"], sf1["seedB"], sf1["settled"]) == (0, 3, 1, 4, False)
+    assert all(not g["settled"] and g["winner"] is None for g in card["games"])
+    text = str(card)
+    assert "team_id" not in text and "424" not in text

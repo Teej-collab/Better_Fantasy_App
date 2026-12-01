@@ -298,7 +298,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 // What a share link points at (backend app/routers/share.py).
 export type ShareRef = {
-  kind: 'matchup' | 'recap' | 'standings' | 'power' | 'awards' | 'champion' | 'season_awards' | 'chug' | 'bet' | 'trade' | 'wheel' | 'invite' | 'player' | 'whatif' | 'survivor';
+  kind: 'matchup' | 'recap' | 'standings' | 'power' | 'awards' | 'champion' | 'season_awards' | 'chug' | 'bet' | 'trade' | 'wheel' | 'invite' | 'player' | 'whatif' | 'survivor' | 'bracket';
   matchup_id?: number;
   season?: number;
   week?: number;

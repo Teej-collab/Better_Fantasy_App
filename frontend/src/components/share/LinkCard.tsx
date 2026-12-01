@@ -191,6 +191,19 @@ function partsFor(data: ShareData): LinkCardParts {
         hero: c.join_code,
       };
     }
+    case "bracket": {
+      const c = data.card;
+      const final = c.games.find((g) => g.bracket === "winners" && g.places?.[0] === 1);
+      const champ = final?.settled && final.winner !== null ? c.teams[final.winner] : null;
+      const semis = c.games.filter((g) => g.bracket === "winners" && g.round === 1 && g.a !== null && g.b !== null);
+      return {
+        eyebrow: c.status === "projected" && c.week ? `Projected after Week ${c.week}` : `${c.season} playoffs`,
+        title: c.status === "projected" ? "Bracket projection" : "The bracket",
+        detail: semis.map((g) => `${g.seedA} ${c.teams[g.a!].name} v ${g.seedB} ${c.teams[g.b!].name}`).join("  ·  "),
+        heroLabel: champ ? "Champion" : "Top seed",
+        hero: champ ? champ.name : c.teams[0] ? `${c.teams[0].name} ${c.teams[0].record}` : null,
+      };
+    }
     case "whatif": {
       const c = data.card;
       return {

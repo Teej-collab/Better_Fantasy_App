@@ -1,7 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- Satori draws plain <img>, next/image doesn't exist there */
 import type { CSSProperties, ReactNode } from "react";
-import type { AwardsCard, BetCard, ChampionCard, ChugCard, InviteCard, LineupRow, MatchupCard, PlayerCard, PowerCard, RecapCard, SeasonAwardsCard, ShareData, ShareFormat, StandingsCard, SurvivorCard, TradeCard, WheelCard, WhatIfCard } from "@/lib/share";
+import type { AwardsCard, BetCard, BracketCard, ChampionCard, ChugCard, InviteCard, LineupRow, MatchupCard, PlayerCard, PowerCard, RecapCard, SeasonAwardsCard, ShareData, ShareFormat, StandingsCard, SurvivorCard, TradeCard, WheelCard, WhatIfCard } from "@/lib/share";
 import { ordinal } from "@/lib/bracketEngine";
+import { boardSections, oneSided, twoSided, type BoardGame, type Geometry, type Layout, type Tone, type Tree } from "@/lib/bracketBoard";
 import { FORMAT_SIZE, whatIfLine } from "@/lib/share";
 
 /**
@@ -1027,6 +1028,161 @@ function FullStandings({ c, league, assets }: { c: StandingsCard; league: string
   );
 }
 
+// ---------------------------------------------------------------- bracket
+// The bracket as a CFP projection graphic (2026-12-01, the "Playoff
+// Bracket — SI style" canvas's share picture): the title bracket
+// two-sided with the champion in the middle, up to two more brackets
+// under it, laid out by lib/bracketBoard.ts in real px on the 1080 grid.
+const BRACKET_TITLE: Geometry = { cardW: 200, cardH: 92, slotW: 140, slotH: 66, endW: 176, endH: 200, gapIn: 26, gapOut: 40, connW: 22, stubW: 16, lineGap: 14 };
+const BRACKET_SIDE: Geometry = { cardW: 190, cardH: 46, slotW: 80, slotH: 34, endW: 100, endH: 78, gapIn: 8, gapOut: 16, connW: 12, stubW: 8 };
+const BRACKET_TONE: Record<Tone, { color: string; glow: string; line: string }> = {
+  glory: { color: GREEN, glow: "rgba(57,255,20,0.45)", line: "rgba(245,244,236,0.4)" },
+  plain: { color: CREAM, glow: "rgba(245,244,236,0.12)", line: "rgba(245,244,236,0.38)" },
+  shame: { color: ORANGE, glow: "rgba(255,122,26,0.35)", line: "rgba(255,122,26,0.55)" },
+};
+const TILE = ["#2f6bff", "#d63b35", "#7c4ddb", "#15803d", "#b45309", "#0369a1", "#be185d", "#475569", "#0f766e", "#854d0e", "#6d28d9", "#b91c1c"];
+
+/** A bracket wider than the room scales down whole (another league's shape). */
+function fitted(tree: Tree, games: BoardGame[], g: Geometry, room: number, two: boolean): Layout {
+  const first = two ? twoSided(tree, games, g) : oneSided(tree, games, g);
+  if (first.w <= room) return first;
+  const k = room / first.w;
+  const scaled = Object.fromEntries(Object.entries(g).map(([key, v]) => [key, v * k])) as Geometry;
+  return two ? twoSided(tree, games, scaled) : oneSided(tree, games, scaled);
+}
+
+function TeamTile({ c, i, size, assets }: { c: BracketCard; i: number; size: number; assets: ShareAssets }) {
+  const t = c.teams[i];
+  const logo = t.logo ? assets.headshots[t.logo] : null;
+  if (logo) return <img alt="" src={logo} width={size} height={size} style={{ borderRadius: size * 0.2, objectFit: "cover" }} />;
+  const letters = t.team_name.split(/[^A-Za-z0-9]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  return (
+    <div style={{ display: "flex", flexShrink: 0, width: size, height: size, borderRadius: size * 0.2, background: TILE[i % TILE.length], alignItems: "center", justifyContent: "center", fontFamily: ANTON, fontSize: size * 0.42, color: "#fff" }}>{letters}</div>
+  );
+}
+
+function BracketDrawing({ c, layout, tree, assets, big }: { c: BracketCard; layout: Layout; tree: Tree; assets: ShareAssets; big: boolean }) {
+  const tone = BRACKET_TONE[tree.tone];
+  const line = big ? 3 : 2;
+  const end = layout.end;
+  return (
+    <div style={{ display: "flex", position: "relative", width: layout.w, height: layout.h }}>
+      {layout.conns.map((k, i) => (
+        <div key={`k${i}`} style={{ display: "flex", position: "absolute", left: k.x, top: k.y, width: k.w, height: k.h, borderTop: `${line}px solid ${tone.line}`, borderBottom: `${line}px solid ${tone.line}`, ...(k.open === "left" ? { borderRight: `${line}px solid ${tone.line}`, borderRadius: "0 12px 12px 0" } : { borderLeft: `${line}px solid ${tone.line}`, borderRadius: "12px 0 0 12px" }) }} />
+      ))}
+      {layout.stubs.map((st, i) => (
+        <div key={`s${i}`} style={{ display: "flex", position: "absolute", left: st.x, top: st.y, width: st.w, height: line, background: tone.line }} />
+      ))}
+      {layout.boxes.map((b) => {
+        const box: CSSProperties = { display: "flex", position: "absolute", left: b.x, top: b.y, width: b.w, height: b.h, borderRadius: 10, overflow: "hidden" };
+        if (b.team === null) {
+          return <div key={b.key} style={{ ...box, border: `2px dashed rgba(245,244,236,0.3)`, background: "#10151c" }} />;
+        }
+        const t = c.teams[b.team];
+        if (!big) {
+          return (
+            <div key={b.key} style={{ ...box, alignItems: "center", gap: 10, padding: "0 10px", background: "#18202b", border: "1px solid rgba(255,255,255,0.16)" }}>
+              <div style={{ display: "flex", width: 26, fontFamily: ANTON, fontSize: 24, color: CREAM }}>{b.seed ?? ""}</div>
+              <TeamTile c={c} i={b.team} size={28} assets={assets} />
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: 19, letterSpacing: 0.6, textTransform: "uppercase", color: CREAM }}>{t.name}</div>
+            </div>
+          );
+        }
+        return (
+          <div key={b.key} style={{ ...box, flexDirection: "column", background: "#18202b", border: "2px solid rgba(255,255,255,0.18)" }}>
+            <div style={{ display: "flex", flexGrow: 1, alignItems: "center", gap: 12, padding: "0 14px" }}>
+              <div style={{ display: "flex", width: 40, fontFamily: ANTON, fontSize: 46, lineHeight: 1, color: CREAM }}>{b.seed ?? ""}</div>
+              <TeamTile c={c} i={b.team} size={48} assets={assets} />
+              <div style={{ display: "flex", marginLeft: "auto", fontFamily: ANTON, fontSize: 22, color: "rgba(245,244,236,0.82)" }}>{t.record}</div>
+            </div>
+            <div style={{ display: "flex", height: 30, flexShrink: 0, alignItems: "center", padding: "0 14px", background: CREAM, color: BG, fontFamily: ANTON, fontSize: 20, letterSpacing: 0.8, textTransform: "uppercase" }}>{t.name}</div>
+          </div>
+        );
+      })}
+      <div style={{ display: "flex", flexDirection: "column", position: "absolute", left: end.x, top: end.y, width: end.w, height: end.h, borderRadius: big ? 16 : 10, overflow: "hidden", border: `${line}px solid ${tone.color}`, boxShadow: `0 0 ${big ? 34 : 18}px ${tone.glow}`, background: "#10151c" }}>
+        <div style={{ display: "flex", flexGrow: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6 }}>
+          {end.team !== null ? (
+            <Col style={{ alignItems: "center", gap: 6 }}>
+              <TeamTile c={c} i={end.team} size={big ? 64 : 30} assets={assets} />
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: big ? 26 : 16, textTransform: "uppercase", color: CREAM }}>{c.teams[end.team].name}</div>
+            </Col>
+          ) : big ? (
+            <svg width={78} height={78} viewBox="0 0 24 24" fill="none" stroke={tone.color} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+              <path d="M4 22h16" />
+              <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+              <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+            </svg>
+          ) : null}
+        </div>
+        <div style={{ display: "flex", justifyContent: "center", padding: "5px 2px", background: tone.color, color: BG, fontFamily: ANTON, fontSize: big ? 28 : 16, letterSpacing: big ? 1 : 0.5, textTransform: "uppercase" }}>{tree.endLabel}</div>
+      </div>
+    </div>
+  );
+}
+
+function BracketPicture({ c, fmt, league, assets }: { c: BracketCard; fmt: ShareFormat; league: string; assets: ShareAssets }) {
+  const { width, height } = FORMAT_SIZE[fmt];
+  const { trees, placements } = boardSections(c.games);
+  const [title, ...rest] = trees;
+  const sides = rest.slice(0, 2);
+  const projected = c.status === "projected";
+  const third = placements.find((g) => g.bracket === "winners");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width, height, position: "relative", background: BG, color: CREAM, fontFamily: BODY, padding: "50px 60px 46px" }}>
+      <img alt="" src={honeycomb(width, height, 56)} width={width} height={height} style={{ position: "absolute", top: 0, left: 0 }} />
+      <div style={{ position: "absolute", top: 0, left: 0, width, height, backgroundImage: "radial-gradient(ellipse at 50% 42%, rgba(57,255,20,0.13), rgba(57,255,20,0) 48%), radial-gradient(circle at 100% 100%, rgba(255,122,26,0.14), rgba(255,122,26,0) 32%)" }} />
+      <div style={{ position: "absolute", top: 8, left: 8, width: width - 16, height: height - 16, border: "3px solid rgba(57,255,20,0.4)", borderRadius: 34 }} />
+      <Row style={{ justifyContent: "space-between", fontFamily: ANTON, fontSize: 24, letterSpacing: 2, textTransform: "uppercase" }}>
+        <div style={{ display: "flex", color: SOFT }}>{league}</div>
+        <div style={{ display: "flex", color: projected ? "#ffb000" : GREEN }}>{projected ? "Projected" : `${c.season} playoffs`}</div>
+      </Row>
+      <Col style={{ marginTop: fmt === "story" ? 60 : 14, fontFamily: ANTON, fontSize: 96, lineHeight: 0.98, textTransform: "uppercase", letterSpacing: 1 }}>
+        <div style={{ display: "flex", color: GREEN, textShadow: "0 0 18px rgba(57,255,20,0.55)" }}>{projected ? "Bracket projection" : "The bracket"}</div>
+        <div style={{ display: "flex" }}>{projected && c.week ? `after Week ${c.week}` : `${c.season} playoffs`}</div>
+      </Col>
+      {title && (
+        <Col style={{ marginTop: fmt === "story" ? 90 : 44, alignItems: "center" }}>
+          <BracketDrawing c={c} layout={fitted(title, c.games, BRACKET_TITLE, width - 120, true)} tree={title} assets={assets} big />
+          {third && (
+            <div style={{ display: "flex", marginTop: 22, fontSize: 20, color: "rgba(245,244,236,0.8)" }}>
+              <span style={{ fontFamily: ANTON, letterSpacing: 1, color: GREEN, marginRight: 10 }}>{placementTitleUpper(third)}</span>
+              {"· the semifinal losers"}
+            </div>
+          )}
+        </Col>
+      )}
+      {sides.length > 0 && (
+        <Row style={{ marginTop: fmt === "story" ? 90 : 40, justifyContent: sides.length > 1 ? "space-between" : "center", alignItems: "flex-start" }}>
+          {sides.map((tree) => (
+            <Col key={tree.root.code} style={{ gap: 12 }}>
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: 26, letterSpacing: 1, textTransform: "uppercase", color: BRACKET_TONE[tree.tone].color }}>
+                {tree.title}
+                <span style={{ marginLeft: 10, fontSize: 18, color: FAINT }}>{tree.take === "loser" ? "losers advance" : ""}</span>
+              </div>
+              <BracketDrawing c={c} layout={fitted(tree, c.games, BRACKET_SIDE, (width - 160) / 2, false)} tree={tree} assets={assets} big={false} />
+            </Col>
+          ))}
+        </Row>
+      )}
+      <div style={{ display: "flex", flexGrow: 1 }} />
+      <Row style={{ justifyContent: "space-between", borderTop: `2px solid ${LINE}`, paddingTop: 16 }}>
+        <img alt="" src={assets.emblem} width={150} height={150} />
+        <Col style={{ alignItems: "flex-end", gap: 4 }}>
+          <div style={{ display: "flex", fontFamily: ANTON, fontSize: 22, letterSpacing: 1.5, color: SOFT, textTransform: "uppercase" }}>Get it for your league</div>
+          {assets.address && <div style={{ display: "flex", fontSize: 18, color: FAINT }}>{assets.address}</div>}
+        </Col>
+      </Row>
+    </div>
+  );
+}
+
+function placementTitleUpper(g: BoardGame): string {
+  return (g.places ? `${ordinal(g.places[0])} place` : g.label).toUpperCase();
+}
+
 export function ShareImage({ data, fmt, assets }: { data: ShareData; fmt: ShareFormat; assets: ShareAssets }) {
   const league = data.league_name;
   switch (data.kind) {
@@ -1060,5 +1216,7 @@ export function ShareImage({ data, fmt, assets }: { data: ShareData; fmt: ShareF
       return <WhatIf c={data.card} fmt={fmt} league={league} assets={assets} />;
     case "survivor":
       return <Survivor c={data.card} fmt={fmt} league={league} assets={assets} />;
+    case "bracket":
+      return <BracketPicture c={data.card} fmt={fmt === "wide" ? "post" : fmt} league={league} assets={assets} />;
   }
 }

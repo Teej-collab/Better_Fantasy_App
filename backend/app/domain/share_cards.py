@@ -12,7 +12,8 @@ power {season, week}, awards {season, week}; the second pass
 {chug_id}, bet {bet_id}, trade {trade_id}, wheel {season}, invite {}
 and player {game_id, player_id} (Gamecast); whatif {season, scenario,
 team_id, record, seed, place} (2026-11-23, a What-If world) and survivor
-{pool_id} (an invite to a survivor pool). A builder returns None
+{pool_id} (an invite to a survivor pool); bracket {season} (2026-12-01,
+the bracket as a CFP projection graphic). A builder returns None
 when there's nothing to show yet (an unreleased recap, a week still
 being played), and the link answers 404 until there is.
 """
@@ -20,7 +21,7 @@ import json
 import logging
 import re
 
-from app.domain import narrative_engine, playoff_scenarios, power_rankings, recap_release, shoulda, weekly_awards
+from app.domain import narrative_engine, playoff_scenarios, playoffs, power_rankings, recap_release, shoulda, weekly_awards
 from app.domain.matchup_context import build_matchup_detail
 from app.providers.nfl_scoreboard import get_week_scoreboard, is_week_final
 from app.queries import chug as chug_queries
@@ -629,6 +630,67 @@ async def whatif_card(conn, league_id: int, ref: dict) -> dict | None:
     }
 
 
+# ---------------------------------------------------------------- bracket
+async def bracket_card(conn, league_id: int, ref: dict) -> dict | None:
+    """The bracket for the share picture (frontend lib/bracketBoard.ts
+    lays it out): before the playoffs, seeded as the standings stand
+    today; once they're on, the real bracket. A box only fills with a
+    real result. Teams go out by list position, not their ids."""
+    season = int(ref["season"])
+    world = await playoffs.get_playoff_world(conn, season, league_id)
+    if world is None:
+        return None
+    rows = await league_queries.get_standings(conn, season, league_id)
+    names = await _goes_by(conn, league_id, season)
+    order = [r["team_id"] for r in rows]
+    key = {team_id: i for i, team_id in enumerate(order)}
+    seed_of = {team_id: i + 1 for i, team_id in enumerate(order)}
+    live = world["status"] == "live"
+
+    games, done = [], {}
+    for g in world["games"]:
+        def side(i: int):
+            src = g["sources"][i]
+            if live and g["team_a_id"] is not None and g["team_b_id"] is not None:
+                return (g["team_a_id"], g["team_a_seed"]) if i == 0 else (g["team_b_id"], g["team_b_seed"])
+            if src["kind"] == "seed":
+                team = order[src["seed"] - 1] if src["seed"] <= len(order) else None
+                return team, src["seed"] if team is not None else None
+            prior = done.get(src["code"])
+            team = prior and prior[src["kind"]]
+            return team, (seed_of.get(team) if not live else prior["seeds"].get(team)) if team else None
+
+        (a, seed_a), (b, seed_b) = side(0), side(1)
+        winner = g["winner_team_id"] if live and g["winner_team_id"] in (a, b) and a is not None else None
+        loser = (b if winner == a else a) if winner is not None else None
+        done[g["code"]] = {"winner": winner, "loser": loser, "seeds": {a: seed_a, b: seed_b}}
+        games.append({
+            "code": g["code"], "bracket": g["bracket"], "round": g["round"], "label": g["label"],
+            "sources": g["sources"], "places": g.get("places"), "weeks": g["weeks"], "toilet_bowl": g["toilet_bowl"],
+            "a": key.get(a), "b": key.get(b), "seedA": seed_a, "seedB": seed_b,
+            "winner": key.get(winner), "loser": key.get(loser), "settled": winner is not None,
+        })
+
+    logos = {t["team_id"]: t["logo_url"] for t in world["teams"]}
+    played = [g["week"] for g in world["schedule"] if g["played"]]
+    return {
+        "season": season,
+        "status": world["status"],
+        "week": max(played) if played else None,
+        "regular_season_last_week": world["regular_season_last_week"],
+        "teams": [
+            {
+                "name": names.get(r["team_id"]) or first_name(r["owner_name"]),
+                "team_name": r["team_name"],
+                "record": _record(r["wins"], r["losses"], r["ties"]),
+                "logo": logos.get(r["team_id"]),
+            }
+            for r in rows
+        ],
+        "games": games,
+    }
+
+
 # ---------------------------------------------------------------- survivor
 async def survivor_card(conn, league_id: int, ref: dict) -> dict | None:
     """A survivor pool to join: this league's, or a stand-alone one (anyone
@@ -753,4 +815,5 @@ BUILDERS = {
     "player": player_card,
     "whatif": whatif_card,
     "survivor": survivor_card,
+    "bracket": bracket_card,
 }
