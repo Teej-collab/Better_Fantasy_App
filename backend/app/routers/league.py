@@ -25,6 +25,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.auth.league_context import optional_session_payload, require_league_access, resolve_active_league_id
 from app.db import get_pool
 from app.domain import clinch as clinch_domain
+from app.domain import playoff_live
+from app.domain import playoff_paths as playoff_paths_domain
+from app.domain import playoff_scenarios
 from app.domain import league_activity as league_activity_domain
 from app.domain.headshots import headshot_url
 from app.domain.league_ticker import get_week_ticker_data
@@ -141,6 +144,30 @@ async def playoff_odds(
             conn, season, league_id, w, team, sims=5000 if w else playoff_odds_domain.DEFAULT_SIMS
         )
     return {"season": season, "odds": odds}
+
+
+@router.get("/seasons/{season}/playoffs/paths")
+async def playoff_paths(season: int, team: int, league_id: int = Depends(require_league_access), pool=Depends(get_pool)):
+    """Your Path's locks (2026-12-01, app/domain/playoff_paths.py): every
+    way `team` gets in this week, as numbered results and, in the last
+    week, points-for races; what to root for, from those paths only; and
+    the team's proven lines (playoff_scenarios.py), which also cover a bye
+    or the 1 seed for a team already in. `paths` is null when nothing can
+    be worked out (no week left, a total-points league)."""
+    async with pool.acquire() as conn:
+        paths = await playoff_paths_domain.get_team_paths(conn, season, league_id, team)
+        scenarios = await playoff_scenarios.get_week_scenarios(conn, season, league_id)
+    lines = (scenarios or {}).get("teams", {}).get(team)
+    return {"season": season, "paths": paths, "lines": lines}
+
+
+@router.get("/seasons/{season}/playoffs/live")
+async def playoff_live_chances(season: int, league_id: int = Depends(require_league_access), pool=Depends(get_pool)):
+    """The Living Bracket's win chances (app/domain/playoff_live.py): each
+    playoff game being played this week, as team A's chance to advance
+    over the whole game, earlier weeks' points included."""
+    async with pool.acquire() as conn:
+        return await playoff_live.get_live_chances(conn, season, league_id)
 
 
 @router.get("/seasons/{season}/playoffs/projected")

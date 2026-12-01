@@ -43,10 +43,11 @@ _REF_FIELDS = {
     "whatif": ("season", "scenario", "team_id", "record", "seed"),
     "survivor": ("pool_id",),
     "bracket": ("season",),
+    "path": ("season", "team_id"),
 }
 # Kept in the ref when sent, but not required: a what-if may not say
 # where the team finishes.
-_OPTIONAL_REF_FIELDS = {"whatif": ("place",)}
+_OPTIONAL_REF_FIELDS = {"whatif": ("place",), "path": ("path",)}
 
 
 class ShareRequest(BaseModel):
@@ -65,6 +66,7 @@ class ShareRequest(BaseModel):
     seed: int | None = None
     place: int | None = None
     pool_id: int | None = None
+    path: int | None = None
 
 
 @router.post("")

@@ -17,7 +17,7 @@ import {
 import { boardGames, lastPlayedWeek, todayWorld } from "@/lib/bracketBoard";
 import type { PlayoffOdds } from "@/lib/api";
 import { ProjectionBoard } from "@/components/bracket/ProjectionBoard";
-import { PathView } from "@/components/bracket/PathView";
+import { YourPath } from "@/components/bracket/YourPath";
 import { WhatIfView } from "@/components/bracket/WhatIfView";
 import { ShareDialog } from "@/components/share/ShareButton";
 import type { ShareRef } from "@/lib/share";
@@ -25,7 +25,8 @@ import type { ShareRef } from "@/lib/share";
 // The Bracket (2026-10; Standings → Playoffs): one world — reality, or the what-if the
 // user is building — shown three ways. The pill top-left switches
 // between the Bracket (drawn like a CFP projection graphic since
-// 2026-12-01, ProjectionBoard), Your Path (the Tower) and the What-If Lab. The what-if rides in the URL (?w=), so a shared link
+// 2026-12-01, ProjectionBoard), Your Path (every way in, YourPath) and
+// the What-If Lab. The what-if rides in the URL (?w=), so a shared link
 // opens exactly the world its author built.
 
 type Mode = "arena" | "path" | "whatif";
@@ -55,6 +56,31 @@ export function BracketExperience({
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ ref: ShareRef; title: string } | null>(null);
   const [odds, setOdds] = useState<{ key: string; real: PlayoffOdds | null; alt: PlayoffOdds | null } | null>(null);
+  const [liveChances, setLiveChances] = useState<{ week: number | null; games: Record<string, number> }>({ week: null, games: {} });
+
+  // Game day (the Living Bracket, 2026-12-01): once the bracket is live,
+  // its scores and each game's chance to advance refresh every minute.
+  const bracketLive = world?.status === "live";
+  useEffect(() => {
+    if (!bracketLive) return;
+    let cancelled = false;
+    const load = () => {
+      fetch(`/api/backend/seasons/${season}/playoffs/world`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body: { world: PlayoffWorld | null } | null) => !cancelled && body?.world && setWorld(body.world))
+        .catch(() => {});
+      fetch(`/api/backend/seasons/${season}/playoffs/live`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body: { week: number | null; games: Record<string, number> } | null) => !cancelled && body && setLiveChances(body))
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [bracketLive, season]);
 
   useEffect(() => {
     let cancelled = false;
@@ -221,13 +247,16 @@ export function BracketExperience({
           season={season}
           week={lastPlayedWeek(world)}
           whatIf={!isEmpty(scenario)}
+          chances={liveChances.games}
+          liveWeek={liveChances.week}
+          titleOdds={Object.fromEntries((odds?.real?.teams ?? []).map((t) => [t.team_id, t.title_pct]))}
           onTeam={(t) => {
             setPathChoice(t);
             changeMode("path");
           }}
         />
       )}
-      {mode === "path" && <PathView world={world} w={shown} teams={teams} records={records} team={pathTeam} onTeam={setPathChoice} />}
+      {mode === "path" && <YourPath season={season} world={world} today={today} teams={teams} team={pathTeam} onTeam={setPathChoice} />}
       {mode === "whatif" && (
         <WhatIfView
           world={world}

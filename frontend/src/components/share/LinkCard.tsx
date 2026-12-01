@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ordinal } from "@/lib/bracketEngine";
+import { pathRows } from "@/lib/pathGuide";
 import { whatIfLine, type ShareData } from "@/lib/share";
 
 // Every shared link's preview card (2026-11-17), in the style of the
@@ -189,6 +190,21 @@ function partsFor(data: ShareData): LinkCardParts {
         detail: `Pick one NFL team to win each week, never the same team twice. ${started} · starts week ${c.start_week}${c.lives > 1 ? ` · ${c.lives} lives` : ""}`,
         heroLabel: "Join code",
         hero: c.join_code,
+      };
+    }
+    case "path": {
+      const c = data.card;
+      const name = c.names[c.team];
+      const ways = c.win?.paths.length ?? 0;
+      const one = c.path ? c.win?.paths[c.path - 1] : null;
+      return {
+        eyebrow: `Week ${c.week} · Playoff scenarios`,
+        title: c.path ? `${name}: Path ${c.path}` : `${name}'s paths in`,
+        detail: one
+          ? pathRows(one, (t) => c.names[t]).map((r) => r.text).join("  ·  ")
+          : c.opponent !== null ? `Every path starts with beating ${c.names[c.opponent]}` : null,
+        heroLabel: c.path ? "Then" : "Ways in",
+        hero: c.path ? `${name} in` : String(ways),
       };
     }
     case "bracket": {

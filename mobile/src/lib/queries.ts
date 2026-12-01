@@ -601,6 +601,29 @@ export function usePlayoffWorld(season: number | null) {
     queryKey: ['playoff-world', season],
     enabled: season !== null,
     queryFn: async () => (await api.playoffWorld(season!)).world,
+    // Game day: the bracket's live scores and Your Path's results tick.
+    refetchInterval: 60_000,
+  });
+}
+
+// The Living Bracket's win chances (2026-12-01, backend playoff_live.py),
+// only once the bracket is live; game day refreshes them every minute.
+export function usePlayoffLive(season: number | null, live: boolean) {
+  return useQuery({
+    queryKey: ['playoff-live', season],
+    enabled: season !== null && live,
+    queryFn: () => api.playoffLive(season!),
+    refetchInterval: 60_000,
+  });
+}
+
+// Your Path's locks for one team (2026-12-01, backend playoff_paths.py).
+export function usePlayoffPaths(season: number | null, team: number | null) {
+  return useQuery({
+    queryKey: ['playoff-paths', season, team],
+    enabled: season !== null && team !== null,
+    queryFn: () => api.playoffPaths(season!, team!),
+    staleTime: 5 * 60_000,
   });
 }
 

@@ -13,7 +13,9 @@ power {season, week}, awards {season, week}; the second pass
 and player {game_id, player_id} (Gamecast); whatif {season, scenario,
 team_id, record, seed, place} (2026-11-23, a What-If world) and survivor
 {pool_id} (an invite to a survivor pool); bracket {season} (2026-12-01,
-the bracket as a CFP projection graphic). A builder returns None
+the bracket as a CFP projection graphic); path {season, team_id, path?}
+(2026-12-01, a team's playoff scenario guide, or one path of it). A
+builder returns None
 when there's nothing to show yet (an unreleased recap, a week still
 being played), and the link answers 404 until there is.
 """
@@ -21,7 +23,7 @@ import json
 import logging
 import re
 
-from app.domain import narrative_engine, playoff_scenarios, playoffs, power_rankings, recap_release, shoulda, weekly_awards
+from app.domain import narrative_engine, playoff_paths, playoff_scenarios, playoffs, power_rankings, recap_release, shoulda, weekly_awards
 from app.domain.matchup_context import build_matchup_detail
 from app.providers.nfl_scoreboard import get_week_scoreboard, is_week_final
 from app.queries import chug as chug_queries
@@ -691,6 +693,53 @@ async def bracket_card(conn, league_id: int, ref: dict) -> dict | None:
     }
 
 
+# ---------------------------------------------------------------- path
+async def path_card(conn, league_id: int, ref: dict) -> dict | None:
+    """A team's scenario guide (frontend lib/pathGuide.ts words it): its
+    week's paths in, if it wins and if it loses, or just the one `path`
+    (1-based, of the win side). Teams go out by list position, not ids."""
+    season, team_id = int(ref["season"]), int(ref["team_id"])
+    paths = await playoff_paths.get_team_paths(conn, season, league_id, team_id)
+    if paths is None:
+        return None
+    world = await playoffs.get_playoff_world(conn, season, league_id)
+    names = await _goes_by(conn, league_id, season)
+    team_names = {t["team_id"]: t["team_name"] for t in world["teams"]}
+    order = [t["team_id"] for t in world["teams"]]
+    key = {t: i for i, t in enumerate(order)}
+
+    def side(s: dict | None) -> dict | None:
+        if s is None:
+            return None
+        return {
+            "verdict": s["verdict"],
+            "more_ways": s["more_ways"],
+            "seed": s.get("seed"),
+            "paths": [
+                {**p, "results": [{"winner": key[r["winner"]], "loser": key[r["loser"]]} for r in p["results"]]}
+                for p in s["paths"]
+            ],
+        }
+
+    pick = ref.get("path")
+    win = side(paths.get("win") or paths.get("any"))
+    if pick is not None and (win is None or not 1 <= int(pick) <= len(win["paths"])):
+        return None
+    return {
+        "season": season,
+        "week": paths["week"],
+        "names": [names.get(t) or team_names[t] for t in order],
+        "team": key[team_id],
+        "team_name": team_names[team_id],
+        "opponent": key.get(paths["opponent_id"]),
+        "record": paths["record"],
+        "path": int(pick) if pick is not None else None,
+        "win": win,
+        "loss": side(paths.get("loss")),
+        "games": [{"code": g["code"], "bracket": g["bracket"], "round": g["round"], "sources": g["sources"], "places": g.get("places"), "weeks": g["weeks"]} for g in world["games"]],
+    }
+
+
 # ---------------------------------------------------------------- survivor
 async def survivor_card(conn, league_id: int, ref: dict) -> dict | None:
     """A survivor pool to join: this league's, or a stand-alone one (anyone
@@ -816,4 +865,5 @@ BUILDERS = {
     "whatif": whatif_card,
     "survivor": survivor_card,
     "bracket": bracket_card,
+    "path": path_card,
 }

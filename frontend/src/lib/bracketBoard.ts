@@ -35,6 +35,11 @@ export type BoardGame = {
   loser: number | null;
   /** A real result or a What-If pick: only then does a box show who came through. */
   settled: boolean;
+  /** The real game's teams and running score (summed over its weeks), once the bracket is live. */
+  team_a_id?: number | null;
+  team_b_id?: number | null;
+  score_a?: number | null;
+  score_b?: number | null;
 };
 
 export function boardGames(w: World): BoardGame[] {
@@ -139,19 +144,21 @@ export type Geometry = {
   /** Two-sided only: the line from each half into the end box. */
   lineGap?: number;
 };
-export type LaidBox = { key: string; kind: "seed" | "slot"; x: number; y: number; w: number; h: number; team: number | null; seed: number | null; label: string };
-export type Conn = { x: number; y: number; w: number; h: number; open: "left" | "right" };
-export type Stub = { x: number; y: number; w: number };
+// `plays`/`side`: the game the box's team plays next and which side of it
+// (for its live score); `code` on a line: the game it carries into.
+export type LaidBox = { key: string; kind: "seed" | "slot"; x: number; y: number; w: number; h: number; team: number | null; seed: number | null; label: string; plays: string | null; side: 0 | 1 | null; from: string | null };
+export type Conn = { x: number; y: number; w: number; h: number; open: "left" | "right"; code: string };
+export type Stub = { x: number; y: number; w: number; code: string };
 export type Layout = { w: number; h: number; boxes: LaidBox[]; conns: Conn[]; stubs: Stub[]; end: { x: number; y: number; w: number; h: number; team: number | null; seed: number | null } };
 
 type Node =
-  | { kind: "seed"; team: number | null; seed: number | null; consumer: BoardGame }
-  | { kind: "game"; game: BoardGame; take: "winner" | "loser"; children: [Node, Node] };
+  | { kind: "seed"; team: number | null; seed: number | null; consumer: BoardGame; side: 0 | 1 }
+  | { kind: "game"; game: BoardGame; take: "winner" | "loser"; children: [Node, Node]; consumer: BoardGame | null; side: 0 | 1 | null };
 
-function node(src: Source, consumer: BoardGame, i: number, byCode: Map<string, BoardGame>): Node {
-  if (src.kind === "seed") return { kind: "seed", team: i === 0 ? consumer.a : consumer.b, seed: i === 0 ? consumer.seedA : consumer.seedB, consumer };
+function node(src: Source, consumer: BoardGame, i: 0 | 1, byCode: Map<string, BoardGame>): Node {
+  if (src.kind === "seed") return { kind: "seed", team: i === 0 ? consumer.a : consumer.b, seed: i === 0 ? consumer.seedA : consumer.seedB, consumer, side: i };
   const g = byCode.get(src.code)!;
-  return { kind: "game", game: g, take: src.kind, children: [node(g.sources[0], g, 0, byCode), node(g.sources[1], g, 1, byCode)] };
+  return { kind: "game", game: g, take: src.kind, children: [node(g.sources[0], g, 0, byCode), node(g.sources[1], g, 1, byCode)], consumer, side: i };
 }
 
 function seedOf(g: BoardGame, team: number | null): number | null {
@@ -194,19 +201,19 @@ function side(top: Node, g: Geometry, base: number, end: { w: number; h: number 
     const c = col(n);
     if (n.kind === "seed") {
       const y = leafTop.get(n)!;
-      boxes.push({ key: `s${n.consumer.code}-${n.seed}`, kind: "seed", x: colX[c], y, w: width(c), h: g.cardH, team: n.team, seed: n.seed, label: "" });
+      boxes.push({ key: `s${n.consumer.code}-${n.seed}`, kind: "seed", x: colX[c], y, w: width(c), h: g.cardH, team: n.team, seed: n.seed, label: "", plays: n.consumer.code, side: n.side, from: null });
       return y + g.cardH / 2;
     }
     const [c0, c1] = n.children.map((ch) => place(ch, false));
     const mid = (c0 + c1) / 2;
     const right = Math.max(...n.children.map((ch) => colX[col(ch)] + width(col(ch))));
-    conns.push({ x: right, y: c0 - 1, w: g.connW, h: c1 - c0 + 2, open: "left" });
-    stubs.push({ x: right + g.connW, y: mid - 1, w: colX[c] - right - g.connW });
+    conns.push({ x: right, y: c0 - 1, w: g.connW, h: c1 - c0 + 2, open: "left", code: n.game.code });
+    stubs.push({ x: right + g.connW, y: mid - 1, w: colX[c] - right - g.connW, code: n.game.code });
     const team = through(n.game, n.take);
     if (isTop && end) {
       endBox = { x: colX[c], y: mid - end.h / 2, w: end.w, h: end.h, team, seed: seedOf(n.game, team) };
     } else {
-      boxes.push({ key: `g${n.game.code}`, kind: "slot", x: colX[c], y: mid - g.slotH / 2, w: g.slotW, h: g.slotH, team, seed: seedOf(n.game, team), label: `${weeksShort(n.game.weeks)} ${n.take}` });
+      boxes.push({ key: `g${n.game.code}`, kind: "slot", x: colX[c], y: mid - g.slotH / 2, w: g.slotW, h: g.slotH, team, seed: seedOf(n.game, team), label: `${weeksShort(n.game.weeks)} ${n.take}`, plays: n.consumer?.code ?? null, side: n.side, from: n.game.code });
     }
     return mid;
   };
@@ -227,7 +234,7 @@ function side(top: Node, g: Geometry, base: number, end: { w: number; h: number 
 
 function rootNodes(tree: Tree, games: BoardGame[]): { top: Node; base: number } {
   const byCode = new Map(games.map((x) => [x.code, x]));
-  const top: Node = { kind: "game", game: tree.root, take: tree.take, children: [node(tree.root.sources[0], tree.root, 0, byCode), node(tree.root.sources[1], tree.root, 1, byCode)] };
+  const top: Node = { kind: "game", game: tree.root, take: tree.take, children: [node(tree.root.sources[0], tree.root, 0, byCode), node(tree.root.sources[1], tree.root, 1, byCode)], consumer: null, side: null };
   let base = tree.root.round;
   const visit = (n: Node) => {
     if (n.kind === "seed") base = Math.min(base, n.consumer.round);
@@ -267,9 +274,49 @@ export function twoSided(tree: Tree, games: BoardGame[], g: Geometry): Layout {
     stubs: [
       ...left.stubs,
       ...right.stubs.map((s) => ({ ...s, x: flipX(s.x, s.w) })),
-      { x: left.w, y: mid - 1, w: endX - left.w },
-      { x: endX + g.endW, y: mid - 1, w: total - right.w - endX - g.endW },
+      { x: left.w, y: mid - 1, w: endX - left.w, code: tree.root.code },
+      { x: endX + g.endW, y: mid - 1, w: total - right.w - endX - g.endW, code: tree.root.code },
     ],
     end: { x: endX, y: mid - g.endH / 2, w: g.endW, h: g.endH, team, seed: seedOf(tree.root, team) },
   };
+}
+
+// ---------------------------------------------------------------- living
+/** A game being played for real right now: both real teams in, a score
+ *  on the board, no winner yet. */
+export function isLive(g: BoardGame): boolean {
+  return !g.settled && g.team_a_id != null && g.team_a_id === g.a && g.team_b_id === g.b && ((g.score_a ?? 0) > 0 || (g.score_b ?? 0) > 0);
+}
+
+/** The team's running score in the game it's playing, if that game is live. */
+export function liveScore(box: LaidBox, byCode: Map<string, BoardGame>): number | null {
+  const g = box.plays ? byCode.get(box.plays) : undefined;
+  if (!g || !isLive(g) || box.team === null || (box.side === 0 ? g.a : g.b) !== box.team) return null;
+  return (box.side === 0 ? g.score_a : g.score_b) ?? null;
+}
+
+/** A team's road through a bracket: the game it plays in it and every
+ *  game after, up to the end (what lights up when it's traced). */
+export function roadOf(tree: Tree, games: BoardGame[], team: number): Set<string> {
+  const byCode = new Map(games.map((g) => [g.code, g]));
+  const parent = new Map<string, string>();
+  const inTree = new Set<string>([tree.root.code]);
+  const walk = (g: BoardGame) => {
+    for (const s of g.sources) {
+      if (s.kind === "seed") continue;
+      parent.set(s.code, g.code);
+      inTree.add(s.code);
+      walk(byCode.get(s.code)!);
+    }
+  };
+  walk(tree.root);
+  // Its latest game in this bracket, then on up.
+  const mine = games.filter((g) => inTree.has(g.code) && (g.a === team || g.b === team)).sort((x, y) => y.round - x.round)[0];
+  const road = new Set<string>();
+  let at: string | undefined = mine?.code;
+  while (at) {
+    road.add(at);
+    at = parent.get(at);
+  }
+  return road;
 }

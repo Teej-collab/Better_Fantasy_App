@@ -1,7 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- Satori draws plain <img>, next/image doesn't exist there */
 import type { CSSProperties, ReactNode } from "react";
-import type { AwardsCard, BetCard, BracketCard, ChampionCard, ChugCard, InviteCard, LineupRow, MatchupCard, PlayerCard, PowerCard, RecapCard, SeasonAwardsCard, ShareData, ShareFormat, StandingsCard, SurvivorCard, TradeCard, WheelCard, WhatIfCard } from "@/lib/share";
+import type { AwardsCard, BetCard, BracketCard, PathCard, ChampionCard, ChugCard, InviteCard, LineupRow, MatchupCard, PlayerCard, PowerCard, RecapCard, SeasonAwardsCard, ShareData, ShareFormat, StandingsCard, SurvivorCard, TradeCard, WheelCard, WhatIfCard } from "@/lib/share";
 import { ordinal } from "@/lib/bracketEngine";
+import { pathKind, pathRows, seedText, type TeamPath } from "@/lib/pathGuide";
 import { boardSections, oneSided, twoSided, type BoardGame, type Geometry, type Layout, type Tone, type Tree } from "@/lib/bracketBoard";
 import { FORMAT_SIZE, whatIfLine } from "@/lib/share";
 
@@ -1183,6 +1184,89 @@ function placementTitleUpper(g: BoardGame): string {
   return (g.places ? `${ordinal(g.places[0])} place` : g.label).toUpperCase();
 }
 
+// ---------------------------------------------------------------- path
+// A team's playoff scenario guide (2026-12-01, the "Scenario Guide" canvas,
+// after the user's college-football scenario-guide reference): one path as
+// a big card (numbered results on cream bars, a green verdict), or every
+// path on one picture. Words from lib/pathGuide.ts.
+function PathRowBar({ u, n, text, big }: { u: U; n: number; text: string; big: boolean }) {
+  return (
+    <Row style={{ minHeight: u(big ? 50 : 22), borderRadius: u(big ? 6 : 4), overflow: "hidden", background: CREAM, alignItems: "stretch" }}>
+      <div style={{ display: "flex", width: u(big ? 44 : 24), alignItems: "center", justifyContent: "center", background: GREEN, fontFamily: ANTON, fontSize: u(big ? 24 : 13), color: BG }}>{n}</div>
+      <div style={{ display: "flex", flexGrow: 1, flexShrink: 1, alignItems: "center", justifyContent: big ? "center" : "flex-start", textAlign: big ? "center" : "left", padding: `${u(big ? 6 : 2)}px ${u(big ? 10 : 8)}px`, fontFamily: ANTON, fontSize: u(big ? 22 : 13), lineHeight: 1.1, color: BG }}>{text}</div>
+    </Row>
+  );
+}
+
+function PathPicture({ c, fmt, league, assets }: { c: PathCard; fmt: ShareFormat; league: string; assets: ShareAssets }) {
+  const u = unit(fmt);
+  const name = c.names[c.team];
+  const nameOf = (t: number) => c.names[t];
+  const paths: TeamPath[] = c.win?.paths ?? [];
+  const one = c.path ? paths[c.path - 1] : null;
+  const story = fmt === "story";
+  const shown = one ? [] : paths.slice(0, story ? 5 : 3);
+  const header = (
+    <Col style={{ alignItems: "center", marginTop: u(story ? 40 : 6) }}>
+      <div style={{ display: "flex", fontFamily: SCRIPT, fontSize: u(28), lineHeight: 1, color: PEACH, textShadow: "0 0 10px rgba(255,122,26,0.5)" }}>{`${name}'s`}</div>
+      <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(44), lineHeight: 1, textTransform: "uppercase" }}>Playoff scenarios</div>
+      <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(16), letterSpacing: u(2), color: GREEN, marginTop: u(4) }}>{`WEEK ${c.week} · LOCKS ONLY`}</div>
+      <div style={{ display: "flex", width: u(476), height: u(2), margin: `${u(one ? 12 : 7)}px 0`, backgroundImage: "linear-gradient(90deg, rgba(57,255,20,0), rgba(57,255,20,0.6), rgba(57,255,20,0))" }} />
+    </Col>
+  );
+  return (
+    <Frame fmt={fmt} league={league} right={<Label u={u} color={GREEN}>{one ? `PATH ${c.path} OF ${paths.length}` : `${paths.length} ${paths.length === 1 ? "WAY" : "WAYS"} IN`}</Label>} assets={assets}>
+      {header}
+      {one ? (
+        <Col style={{ flexGrow: 1, alignItems: "center" }}>
+          <div style={{ display: "flex", width: u(476), justifyContent: "center", border: `${u(2)}px solid ${GREEN}`, borderRadius: u(10), padding: u(6), fontFamily: ANTON, fontSize: u(38), lineHeight: 1, color: GREEN, boxShadow: "0 0 16px rgba(57,255,20,0.3)" }}>{`PATH ${c.path}`}</div>
+          <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(15), letterSpacing: u(1), margin: `${u(10)}px 0 ${u(4)}px` }}>
+            {c.opponent !== null ? `ASSUMES ${name.toUpperCase()} BEATS ${nameOf(c.opponent).toUpperCase()}` : pathKind(one).toUpperCase()}
+          </div>
+          <div style={{ display: "flex", fontSize: u(13), color: SOFT, marginBottom: u(12) }}>{pathKind(one)}</div>
+          <Col style={{ width: u(476), gap: u(9) }}>
+            {pathRows(one, nameOf).map((r, i) => (
+              <PathRowBar key={i} u={u} n={i + 1} text={r.text} big />
+            ))}
+          </Col>
+          <div style={{ display: "flex", flexGrow: 1 }} />
+          <Col style={{ width: u(476), alignItems: "center", borderRadius: u(10), padding: u(12), background: GREEN, color: BG, boxShadow: "0 0 26px rgba(57,255,20,0.45)" }}>
+            <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(42), lineHeight: 1, textTransform: "uppercase" }}>{`${name} in`}</div>
+            <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(16), letterSpacing: u(1) }}>{seedText(one.seed, c.games)}</div>
+          </Col>
+        </Col>
+      ) : (
+        <Col style={{ flexGrow: 1, gap: u(7) }}>
+          {c.opponent !== null && (
+            <Row style={{ justifyContent: "space-between", borderRadius: u(10), border: `${u(2)}px solid ${CREAM}`, padding: `${u(5)}px ${u(12)}px` }}>
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(12), letterSpacing: u(1.2), color: SOFT }}>EVERY PATH STARTS HERE</div>
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(20), textTransform: "uppercase" }}>{`Beat ${nameOf(c.opponent)}`}</div>
+            </Row>
+          )}
+          {shown.map((p, i) => (
+            <Col key={i} style={{ gap: u(4), borderRadius: u(12), padding: `${u(6)}px ${u(9)}px ${u(8)}px`, background: PANEL, border: `${u(1.5)}px solid rgba(57,255,20,0.45)` }}>
+              <Row style={{ justifyContent: "space-between" }}>
+                <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(18), color: GREEN }}>{`PATH ${i + 1}`}</div>
+                <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(12), letterSpacing: u(0.6), padding: `${u(2)}px ${u(8)}px`, borderRadius: u(4), background: GREEN, color: BG }}>{`IN · ${seedText(p.seed, c.games).split(" · ")[0]}`}</div>
+              </Row>
+              {pathRows(p, nameOf).map((r, j) => (
+                <PathRowBar key={j} u={u} n={j + 1} text={r.text} big={false} />
+              ))}
+            </Col>
+          ))}
+          {paths.length > shown.length && <div style={{ display: "flex", fontSize: u(12), color: SOFT }}>{`+ ${paths.length - shown.length} more in the app`}</div>}
+          {c.loss?.verdict === "out" && c.opponent !== null && (
+            <Row style={{ justifyContent: "space-between", borderRadius: u(10), padding: `${u(5)}px ${u(12)}px`, background: "rgba(255,122,26,0.1)", border: `${u(1.5)}px solid rgba(255,122,26,0.55)` }}>
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(16), color: ORANGE }}>{`LOSE TO ${nameOf(c.opponent).toUpperCase()}`}</div>
+              <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(16) }}>OUT</div>
+            </Row>
+          )}
+        </Col>
+      )}
+    </Frame>
+  );
+}
+
 export function ShareImage({ data, fmt, assets }: { data: ShareData; fmt: ShareFormat; assets: ShareAssets }) {
   const league = data.league_name;
   switch (data.kind) {
@@ -1216,6 +1300,8 @@ export function ShareImage({ data, fmt, assets }: { data: ShareData; fmt: ShareF
       return <WhatIf c={data.card} fmt={fmt} league={league} assets={assets} />;
     case "survivor":
       return <Survivor c={data.card} fmt={fmt} league={league} assets={assets} />;
+    case "path":
+      return <PathPicture c={data.card} fmt={fmt === "wide" ? "post" : fmt} league={league} assets={assets} />;
     case "bracket":
       return <BracketPicture c={data.card} fmt={fmt === "wide" ? "post" : fmt} league={league} assets={assets} />;
   }

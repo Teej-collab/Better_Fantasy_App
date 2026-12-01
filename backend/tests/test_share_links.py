@@ -248,3 +248,32 @@ async def test_the_bracket_card_seeds_today_and_hides_team_ids(monkeypatch):
     assert all(not g["settled"] and g["winner"] is None for g in card["games"])
     text = str(card)
     assert "team_id" not in text and "424" not in text
+
+
+async def test_the_path_card_names_teams_by_position_and_checks_the_path(monkeypatch):
+    paths = {
+        "week": 13, "record": "6-6", "opponent_id": 4247,
+        "win": {"verdict": "paths", "more_ways": False, "paths": [
+            {"kind": "lock", "results": [{"winner": 4241, "loser": 4242}], "top": None, "record": "7-6", "seed": [4, 4]},
+        ]},
+        "loss": {"verdict": "out", "more_ways": False, "paths": []},
+    }
+    world = {"teams": [{"team_id": 4240 + i, "team_name": f"Team {i}"} for i in range(8)], "games": []}
+
+    async def fake_paths(conn, season, league_id, team_id):
+        return paths
+
+    async def fake_world(conn, season, league_id):
+        return world
+
+    class Conn:
+        async def fetch(self, *args):
+            return []
+
+    monkeypatch.setattr(share_cards.playoff_paths, "get_team_paths", fake_paths)
+    monkeypatch.setattr(share_cards.playoffs, "get_playoff_world", fake_world)
+    card = await share_cards.path_card(Conn(), 1, {"season": TEST_SEASON, "team_id": 4243})
+    assert card["team"] == 3 and card["opponent"] == 7
+    assert card["win"]["paths"][0]["results"] == [{"winner": 1, "loser": 2}]
+    assert "424" not in str(card)
+    assert await share_cards.path_card(Conn(), 1, {"season": TEST_SEASON, "team_id": 4243, "path": 2}) is None

@@ -2,6 +2,7 @@ import { Alert } from 'react-native';
 
 import type * as A from '@/lib/adminTypes';
 import type { PlayoffWorld } from '@/lib/bracketEngine';
+import type { PathsResponse } from '@/lib/pathGuide';
 import { initConnectivity, isNetworkFailure, reportReachable, reportUnreachable } from '@/lib/connectivity';
 import type {
   AddFreeAgentResult,
@@ -298,7 +299,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 // What a share link points at (backend app/routers/share.py).
 export type ShareRef = {
-  kind: 'matchup' | 'recap' | 'standings' | 'power' | 'awards' | 'champion' | 'season_awards' | 'chug' | 'bet' | 'trade' | 'wheel' | 'invite' | 'player' | 'whatif' | 'survivor' | 'bracket';
+  kind: 'matchup' | 'recap' | 'standings' | 'power' | 'awards' | 'champion' | 'season_awards' | 'chug' | 'bet' | 'trade' | 'wheel' | 'invite' | 'player' | 'whatif' | 'survivor' | 'bracket' | 'path';
   matchup_id?: number;
   season?: number;
   week?: number;
@@ -315,6 +316,7 @@ export type ShareRef = {
   seed?: number;
   place?: number | null;
   pool_id?: number;
+  path?: number;
 };
 
 export type ReportReason = 'harassment' | 'hate' | 'sexual' | 'spam' | 'other';
@@ -421,6 +423,10 @@ export const api = {
   playoffBracket: (season: number) => request<{ nodes: PlayoffBracketNode[] }>(`/seasons/${season}/playoffs/bracket`),
   // The bracket screens' and What-If engine's data (lib/bracketEngine.ts).
   playoffWorld: (season: number) => request<{ world: PlayoffWorld | null }>(`/seasons/${season}/playoffs/world`),
+  // The Living Bracket: live playoff games' chance that team A advances.
+  playoffLive: (season: number) => request<{ week: number | null; games: Record<string, number> }>(`/seasons/${season}/playoffs/live`),
+  // Your Path's locks: every way a team gets in this week (lib/pathGuide.ts).
+  playoffPaths: (season: number, team: number) => request<PathsResponse>(`/seasons/${season}/playoffs/paths?team=${team}`),
   // Playoff chances — reality, or a What-If world (w, the share format);
   // with team, that team's paths too.
   playoffOdds: (season: number, team?: number | null, w?: string) =>

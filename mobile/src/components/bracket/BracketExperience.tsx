@@ -3,8 +3,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { PathView } from '@/components/bracket/PathView';
 import { ProjectionBoard } from '@/components/bracket/ProjectionBoard';
+import { YourPath } from '@/components/bracket/YourPath';
 import { WhatIfView } from '@/components/bracket/WhatIfView';
 import { ShareSheet } from '@/components/ShareSheet';
 import { Text } from '@/components/Text';
@@ -25,18 +25,18 @@ import {
 } from '@/lib/bracketEngine';
 import { boardGames, lastPlayedWeek, todayWorld } from '@/lib/bracketBoard';
 import { haptics } from '@/lib/haptics';
-import { useMe, usePlayoffOdds, usePlayoffWorld, useSeasons } from '@/lib/queries';
+import { useMe, usePlayoffLive, usePlayoffOdds, usePlayoffWorld, useSeasons } from '@/lib/queries';
 
 // The Bracket (2026-10): one world — reality or the user's what-if —
 // shown three ways, switched from the pill in the top left: the Bracket
 // (drawn like a CFP projection graphic since 2026-12-01, ProjectionBoard),
-// Your Path (the Tower) and What-If. A
+// Your Path (every way in, YourPath) and What-If. A
 // shared what-if opens straight into its world (?w=, the web's format).
 
 type Mode = 'full' | 'path' | 'whatif';
 const MODES: { key: Mode; label: string; hint: string }[] = [
   { key: 'full', label: 'Bracket', hint: 'Every bracket, start to finish' },
-  { key: 'path', label: 'Your Path', hint: 'Ride the elevator to where a team finishes' },
+  { key: 'path', label: 'Your Path', hint: 'Every way in, and what to root for' },
   { key: 'whatif', label: 'What-If', hint: 'Flip results, pick winners, share it' },
 ];
 
@@ -78,6 +78,8 @@ export function BracketExperience({
     return () => clearTimeout(t);
   }, [encoded]);
   const realQ = usePlayoffOdds(world ? season : null, focusTeam);
+  // The Living Bracket: each live game's chance to advance, every minute.
+  const liveQ = usePlayoffLive(season, world?.status === 'live');
   const altQ = usePlayoffOdds(world && settled ? season : null, focusTeam, settled);
   const realOdds = realQ.data ?? null;
   // While a new what-if is simulating, the last numbers stay on screen
@@ -189,6 +191,9 @@ export function BracketExperience({
             season={season}
             week={lastPlayedWeek(world)}
             whatIf={!isEmpty(scenario)}
+            chances={liveQ.data?.games ?? {}}
+            liveWeek={liveQ.data?.week ?? null}
+            titleOdds={Object.fromEntries((realOdds?.teams ?? []).map((t) => [t.team_id, t.title_pct]))}
             onTeam={(t) => {
               setPathChoice(t);
               setMode('path');
@@ -196,7 +201,7 @@ export function BracketExperience({
           />
         )}
         {mode === 'path' && (
-          <PathView world={world} w={shown} teams={teams} records={records} team={pathChoice !== null && teams[pathChoice] ? pathChoice : meId} onTeam={setPathChoice} />
+          <YourPath season={season} world={world} today={today} teams={teams} team={pathChoice !== null && teams[pathChoice] ? pathChoice : meId} onTeam={setPathChoice} />
         )}
         {mode === 'whatif' && (
           <WhatIfView
