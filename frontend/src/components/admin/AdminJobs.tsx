@@ -13,7 +13,8 @@ const JOBS = [
   { key: "full_sync", label: "Sync ESPN", path: "/admin/sync", what: "Pulls League 1 from ESPN: teams, rosters, scores. Can take a minute or two." },
   { key: "weekly_compute", label: "Weekly scoring", path: "/admin/weekly-compute", what: "Recomputes this week's scores from real stats." },
   { key: "sleeper_player_sync", label: "Player database", path: "/admin/players/sync", what: "Refreshes every NFL player from Sleeper." },
-  { key: "projected_points_sync", label: "Projections", path: "/admin/players/sync-projections", what: "Refreshes ESPN's projected points." },
+  { key: "projection_engine", label: "Projections", path: "/admin/projections/run", what: "Re-projects this week for every league: the numbers on player cards, rosters and free agents. Takes about a minute." },
+  { key: "projected_points_sync", label: "ESPN projections", path: "/admin/players/sync-projections", what: "Refreshes ESPN's own projected points (the old feed, not what player cards show)." },
 ] as const;
 
 type Result = { key: string; ok: boolean; message: string };
@@ -35,7 +36,7 @@ export function AdminJobs({ initialJobs }: { initialJobs: Record<string, string>
       setResult({
         key: job.key,
         ok: false,
-        message: message === "Commissioner only" ? "Only League 1's commissioner can run jobs." : message,
+        message: message === "Commissioner only" ? "Only League 1's commissioner can run jobs." : message === "Admin only" ? "Only a site admin can run that one." : message,
       });
     } finally {
       setRunning(null);
