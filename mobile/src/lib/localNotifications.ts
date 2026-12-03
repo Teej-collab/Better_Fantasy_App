@@ -199,6 +199,14 @@ export function toNativePath(url: string): string {
   m = url.match(/^\/team\?card=([\w-]+)/);
   if (m) return `/player/${m[1]}`;
   if (url === '/standings') return '/league?section=standings';
+  // Standings → Playoffs, maybe straight onto Your Path (2026-12-02).
+  m = url.match(/^\/standings\?(.*)$/);
+  if (m) {
+    const q = new URLSearchParams(m[1]);
+    const view = q.get('view');
+    const mode = q.get('mode');
+    return `/league?section=standings${view ? `&view=${view}` : ''}${mode ? `&mode=${mode}` : ''}`;
+  }
   m = url.match(/^\/seasons\/(\d+)\/weeks\/(\d+)\/recap/);
   if (m) return `/recap/${m[1]}/${m[2]}`;
   m = url.match(/^\/admin\/errors\?fp=([^&]+)/);

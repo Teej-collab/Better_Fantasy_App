@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ANTON, SATISFY } from "@/components/elite/Elite";
 import { getShareCard, shareTitle } from "@/lib/share";
 
@@ -11,7 +11,7 @@ import { getShareCard, shareTitle } from "@/lib/share";
  * card's Wide image. Members open the full thing in the app.
  */
 
-type Props = { params: Promise<{ token: string }> };
+type Props = { params: Promise<{ token: string }>; searchParams?: Promise<{ full?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
@@ -27,9 +27,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function SharedCardPage({ params }: Props) {
+export default async function SharedCardPage({ params, searchParams }: Props) {
+  // The playoff push (2026-12-02) links the league's standings share with
+  // ?full=1: the full Playoff Picture. Older app builds open Standings.
+  const full = (await searchParams)?.full === "1";
   const { token } = await params;
   const data = await getShareCard(token);
+  if (full && data?.kind === "standings") redirect(`/playoff-picture?s=${token}`);
   if (!data) notFound();
   const title = shareTitle(data);
 

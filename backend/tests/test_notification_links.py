@@ -37,6 +37,7 @@ _SAMPLES = {
     "close_game": lambda f: f("Close", "body", 12),
     "commish_lineup_note": lambda f: f("Moved your RB"),
     "draft_live": lambda f: f(),
+    "playoff_push": lambda f: f(13, True, "control", 0, "abc123", 1),
     "draft_on_the_clock": lambda f: f(1, 3, 90),
     "draft_room_open": lambda f: f(),
     "draft_starting_soon": lambda f: f(30),
@@ -71,7 +72,7 @@ _SAMPLES = {
     "weekly_recap_live": lambda f: f(2026, 9, "Recap"),
 }
 # Helpers that build a url, not a push; correction re-sends a url it's given.
-_NOT_PUSHES = {"chug_url", "player_card_url", "recap_url", "correction"}
+_NOT_PUSHES = {"chug_url", "player_card_url", "recap_url", "correction", "playoff_mood"}
 
 
 def _web_routes() -> list[re.Pattern]:

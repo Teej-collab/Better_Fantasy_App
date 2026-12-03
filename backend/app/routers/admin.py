@@ -44,7 +44,7 @@ from app.providers.espn.config import ESPNConfig
 from app.providers.sleeper.ingest import sync_players
 from app.providers.sync import run_full_sync, run_live_sync
 from app import monitoring
-from app.notifications import admin_alerts, dispatcher, formatter
+from app.notifications import admin_alerts, dispatcher, formatter, playoff_push
 from app.queries import admin_recaps
 from app.queries import (
     admin_analytics,
@@ -905,6 +905,25 @@ async def correct_notifications(request: Request, body: CorrectionRequest):
         "recipients": [{"owner_id": r["owner_id"], "was": r["title"]} for r in rows],
         "devices_reached": sent,
     }
+
+
+class PlayoffScenariosPushRequest(BaseModel):
+    league_ids: list[int] | None = None
+    dry_run: bool = True
+
+
+@router.post("/notifications/playoff-scenarios")
+async def push_playoff_scenarios(request: Request, body: PlayoffScenariosPushRequest):
+    """The playoff push (app/notifications/playoff_push.py): every team's
+    owner gets a line for where they stand, opening the league's full
+    Playoff Picture. Every league with scenarios, or just `league_ids`.
+    Dry run by default: lists each recipient and the push they'd get."""
+    payload = _require_session(request)
+    season = int(_require("ACTIVE_SEASON"))
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await require_site_admin(conn, payload)
+        return await playoff_push.send(conn, season, body.league_ids, body.dry_run)
 
 
 class ReopenDeadlineRequest(BaseModel):

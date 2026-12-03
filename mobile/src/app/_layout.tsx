@@ -245,6 +245,7 @@ function RootStack() {
           <Stack.Screen name="whats-new" options={{ title: "What's New", headerBackTitle: 'Back' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings', headerBackTitle: 'Back' }} />
           <Stack.Screen name="glossary" options={{ title: 'Glossary', headerBackTitle: 'Back' }} />
+          <Stack.Screen name="playoff-picture" options={{ title: 'Playoff Picture', headerBackTitle: 'Back' }} />
           <Stack.Screen name="watch-party/[id]" options={{ title: 'Watch Party', headerBackTitle: 'Chat' }} />
           <Stack.Screen name="watch-party/new" options={{ title: 'Start a Party', presentation: 'modal' }} />
           <Stack.Screen name="watch-party/manage/[id]" options={{ title: 'Manage party', presentation: 'modal' }} />

@@ -466,6 +466,68 @@ def pregame_starter_out(player_name: str, status: str, kickoff: str, matchup_id:
     )
 
 
+# The playoff push (2026-12-02): no scenarios in the push itself, just a
+# line for where the team stands; the tap opens the league's full Playoff
+# Picture. Several lines per mood so a league doesn't all get the same one.
+_PLAYOFF_PUSH = {
+    "control": ("Win and you're in", [
+        "No math. No help. No excuses. Every team's scenarios are in the playoff picture.",
+        "Simple as it gets: win your game. Here's what it means for everyone else.",
+        "Your fate, your lineup. Maybe double-check it for guys on bye.",
+    ]),
+    "help": ("It's complicated", [
+        "You'll need a win, some help and maybe a few decimals. Here's the whole playoff picture.",
+        "Time to become a fan of teams you can't stand. See who you need.",
+        "Somebody else's lineup is now your problem too. The full playoff picture is in.",
+    ]),
+    "seed": ("You're in. Now take the top spot.", [
+        "The playoff spot's yours. The rest is up for grabs. See what it takes.",
+        "In is in. First is better. Here's every team's scenarios.",
+    ]),
+    "bye": ("You're in. Now go get the bye.", [
+        "A week off sounds nice this time of year. See what it takes.",
+        "In is in. A bye is better. Here's every team's scenarios.",
+    ]),
+    "locked": ("Feet up. You're in.", [
+        "Grab a drink and watch everyone else sweat. The full playoff picture is in.",
+        "Nothing left to prove this week. Enjoy the chaos below you.",
+    ]),
+    "out": ("Spoiler season", [
+        "You can't make the playoffs, but you can still ruin someone's. See whose hopes run through you.",
+        "Season's over. Grudges aren't. Here's who you can knock out.",
+        "No playoffs, but full veto power. The whole playoff picture is in.",
+    ]),
+}
+
+
+def playoff_mood(status: str, lines: list[str]) -> str:
+    """Where a team stands this week, from app/domain/playoff_scenarios.py's
+    lines: "control" (a win does it), "help", "bye" or "seed" (in, chasing
+    a bye or the 1 seed), "locked" or "out"."""
+    if status == "eliminated":
+        return "out"
+    open_lines = [l for l in lines if not l.startswith(("Clinched", "Locked"))]
+    if status == "clinched" or not any(l.startswith("Clinches") for l in open_lines):
+        return "locked" if status == "clinched" or any(l.startswith(("Clinched", "Locked")) for l in lines) else "help"
+    if len(open_lines) < len(lines):
+        return "bye" if any("first-round bye" in l for l in open_lines) else "seed"
+    first = open_lines[0]
+    return "control" if first in ("Clinches a playoff spot with a win", "Clinches a playoff spot this week, win or lose", "Clinches a playoff spot this week") else "help"
+
+
+def playoff_push(week: int, last_week: bool, mood: str, pick: int, token: str, league_id: int) -> dict:
+    """The playoff push (POST /admin/notifications/playoff-scenarios): a
+    title and a line for the team's mood, opening the league's full
+    Playoff Picture (a standings share link, built live)."""
+    title, lines = _PLAYOFF_PUSH[mood]
+    if not last_week and mood == "control":
+        title = f"Week {week}: win and you're in"
+    body = lines[pick % len(lines)]
+    # The league's standings link, not /playoff-picture directly: an app
+    # build without that screen still opens the link (Standings).
+    return _payload(title, body, f"/s/{token}?full=1", "playoff_scenarios", f"playoff-scenarios-{league_id}-{week}")
+
+
 def correction(title: str, body: str, url: str, type_: str, tag: str | None) -> dict:
     """Takes back a push that was wrong (POST /admin/notifications/correct).
     The same tag replaces the wrong one on the lock screen and in the inbox."""

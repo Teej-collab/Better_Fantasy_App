@@ -27,7 +27,13 @@ def test_last_week_with_two_spots():
     result = week_scenarios(NAMES, _four_team_league(), 2, 0, False)
     assert result["week"] == 3
     lines = {NAMES[t]: v["lines"] for t, v in result["teams"].items()}
-    assert lines["Ian"] == ["Clinched a playoff spot", "Clinches the 1 seed with a win"]
+    # The last week: losing leaves Ian level at 2-1 with Niko-Bowmen's
+    # winner, and the 1 seed goes to points for.
+    assert lines["Ian"] == [
+        "Clinched a playoff spot",
+        "Clinches the 1 seed with a win",
+        "Clinches with a loss and the most points for of every team that ends 2-1",
+    ]
     assert lines["Niko"] == ["Clinches a playoff spot with a win", "Eliminated with a loss"]
     assert lines["Bowmen"] == ["Clinches a playoff spot with a win", "Eliminated with a loss"]
     assert lines["Jeff"] == ["Eliminated"]
@@ -112,3 +118,64 @@ def test_random_leagues_lines_are_always_true():
             if v["status"] == "alive" and NOTHING_YET not in v["lines"]:
                 assert any(line.startswith(("Clinche", "Eliminated")) for line in v["lines"])
     assert checked > 20
+
+
+def _six_team_last_week():
+    # After 4 weeks: A 4-0, C 3-1, B 2-2, D 2-2, F 1-3, E 0-4. Last week:
+    # A-B, C-D, E-F, two spots: A is in, and the other goes to points for
+    # whenever B, C and D can all end 3-2.
+    names = {1: "A", 2: "B", 3: "C", 4: "D", 5: "E", 6: "F"}
+    played = [
+        _game(1, 1, 2, 100, 50), _game(1, 3, 5, 110, 90), _game(1, 4, 6, 90, 80),
+        _game(2, 1, 3, 100, 90), _game(2, 2, 5, 80, 70), _game(2, 4, 6, 90, 80),
+        _game(3, 1, 4, 100, 90), _game(3, 2, 6, 90, 85), _game(3, 5, 3, 100, 110),
+        _game(4, 1, 5, 100, 90), _game(4, 6, 2, 95, 80), _game(4, 3, 4, 110, 90),
+    ]
+    return names, played + [_game(5, 1, 2), _game(5, 3, 4), _game(5, 5, 6)]
+
+
+def test_last_week_reads_points_paths_instead_of_some_help():
+    names, schedule = _six_team_last_week()
+    result = week_scenarios(names, schedule, 2, 0, False)
+    lines = {names[t]: v["lines"] for t, v in result["teams"].items()}
+    assert lines["B"] == [
+        "Clinches a playoff spot with a win if D beats C and it has the most points for of every team that ends 3-2",
+        "Eliminated with a loss, or even with a win if C beats D",
+    ]
+    assert lines["C"] == [
+        "Clinches a playoff spot with a win",
+        "Clinches with a loss and the most points for of every team that ends 3-2",
+    ]
+    assert lines["D"] == [
+        "Clinches a playoff spot with a win and the most points for of every team that ends 3-2",
+        "Eliminated with a loss",
+    ]
+    assert lines["E"] == ["Eliminated"]
+
+
+def test_three_results_read_without_both():
+    from app.domain.playoff_scenarios import _all_of
+
+    assert _all_of(["X beats Y"]) == "X beats Y"
+    assert _all_of(["X beats Y", "Z beats W"]) == "both X beats Y and Z beats W"
+    assert _all_of(["a", "b", "c"]) == "a, b and c"
+
+
+def test_playoff_push_mood_and_copy():
+    from app.notifications import formatter
+
+    mood = formatter.playoff_mood
+    assert mood("alive", ["Clinches a playoff spot with a win", "Eliminated with a loss"]) == "control"
+    assert mood("alive", ["Clinches a playoff spot with a win if A beats B", "Eliminated with a loss"]) == "help"
+    assert mood("alive", ["Eliminated with a loss"]) == "help"
+    assert mood("alive", ["Clinched a playoff spot", "Clinches the 1 seed with a win"]) == "seed"
+    assert mood("alive", ["Clinched a playoff spot", "Clinches a first-round bye with a win"]) == "bye"
+    assert mood("alive", ["Clinched a playoff spot"]) == "locked"
+    assert mood("clinched", ["Locked in as the 1 seed"]) == "locked"
+    assert mood("eliminated", ["Eliminated"]) == "out"
+
+    push = formatter.playoff_push(13, True, "control", 4, "tok", 1)
+    assert push["title"] == "Win and you're in"
+    assert push["url"] == "/s/tok?full=1"
+    assert push["data"]["tag"] == "playoff-scenarios-1-13"
+    assert "Clinches" not in push["body"]

@@ -52,6 +52,8 @@ _HOLD_UNTIL_MORNING = {
     "pregame_lineup", "inactive_starter", "guillotine_cut", "punishment_wheel",
     # The chug rule (chug_alerts.py); the Monday reminder expires at kickoff.
     "chug_owed", "chug_deadline", "chug_settled",
+    # Your playoff scenarios for the week (2026-12-02): still true at breakfast.
+    "playoff_scenarios",
 }
 
 SEND = "send"

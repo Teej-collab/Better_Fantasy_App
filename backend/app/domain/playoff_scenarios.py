@@ -18,6 +18,18 @@ MAX_TERM_GAMES games a condition, MAX_TERMS conditions); anything longer
 reads as "with a win and some help". Head-to-head only, and only while
 the regular season has a week left and nobody's tied a game — the same
 cases where clinch marks are decided mid-season.
+
+The regular season's last week (2026-12-02) says more: the ways into a
+playoff spot come from Your Path's engine (app/domain/playoff_paths.py),
+which checks every way the week's other games can go and knows a tie on
+wins at the cut goes to points for. So a 6-6 team reads "Clinches a
+playoff spot with a win if Aaron beats Bailey, Grant beats Clay, Niko
+beats Ryan and Jeff beats Ian" and "Clinches with a win and the most
+points for of every team that ends 7-6" instead of "with a win if it gets
+some help". The same goes for a bye and the 1 seed once a team is in
+("Clinches the 1 seed with a loss if it has the most points for of every
+team that ends 9-4"). A points line is still never wrong: it names the exact fact
+the week settles. Eliminated lines stay the proofs above.
 """
 from itertools import combinations, product
 
@@ -32,6 +44,7 @@ from app.domain.clinch import (
     clinch_marks,
 )
 from app.domain.league_format import get_league_format, ranks_by_points
+from app.domain.playoff_paths import team_paths
 from app.domain.playoffs import get_playoff_world
 
 MAX_TERM_GAMES = 3
@@ -99,7 +112,13 @@ def week_scenarios(names: dict[int, str], schedule: list[dict], spots: int, byes
         lines = []
         if got:
             lines.append(_locked(got))
-        lines += _goal_lines(t, goal, wins, this_week, future, spots, byes, names) or ([] if got else [NOTHING_YET])
+        if not future:
+            cutoff = {PLAYOFFS: spots, BYE: byes, TOP_SEED: 1}[goal]
+            found = _path_lines(t, team_ids, schedule, cutoff, names, _GOAL_LABEL[goal])
+            found += _goal_lines(t, goal, wins, this_week, future, spots, byes, names, clinch=False)
+        else:
+            found = _goal_lines(t, goal, wins, this_week, future, spots, byes, names)
+        lines += found or ([] if got else [NOTHING_YET])
         teams[t] = {"status": "alive", "lines": lines}
     return {"week": week, "teams": teams}
 
@@ -112,7 +131,50 @@ def _locked(got: list[str]) -> str:
     return "Clinched a playoff spot"
 
 
-def _goal_lines(t, goal, wins, this_week, future, spots, byes, names) -> list[str]:
+def _path_lines(t, team_ids, schedule, cutoff, names, label) -> list[str]:
+    """The last week's ways to a goal (a playoff spot, a bye, the 1 seed:
+    finishing in the top `cutoff`), from Your Path's paths: the first line
+    names the goal, the rest read "Clinches with a win…"."""
+    found = team_paths(team_ids, schedule, cutoff, t)
+    if found is None:
+        return []
+    sides = [(key, found[key]) for key in ("win", "loss", "any") if key in found]
+    if all(side["verdict"] == "in" for _, side in sides):
+        return [f"Clinches {label} this week, win or lose" if len(sides) > 1 else f"Clinches {label} this week"]
+    lines: list[str] = []
+    for key, side in sides:
+        result = {"win": " with a win", "loss": " with a loss", "any": ""}[key]
+        head = f"Clinches {label}" if not lines else "Clinches"
+        if side["verdict"] == "in":
+            lines.append(f"{head}{result}")
+            continue
+        start = len(lines)
+        for path in side["paths"]:
+            head = f"Clinches {label}" if not lines else "Clinches"
+            lines.append(head + _path_text(path, result, names))
+        if side["more_ways"] and len(lines) > start:
+            lines[-1] += " (or other combinations)"
+    return lines
+
+
+def _path_text(path: dict, result: str, names: dict[int, str]) -> str:
+    beats = [f"{names[r['winner']]} beats {names[r['loser']]}" for r in path["results"]]
+    conds = (beats[0] if len(beats) == 1 else ", ".join(beats[:-1]) + " and " + beats[-1]) if beats else ""
+    if path["kind"] == "lock":
+        return f"{result} if {conds}"
+    k, record = path["top"], path["record"]
+    if k == 1:
+        level = f"the most points for of every team that ends {record}"
+        if conds:
+            return f"{result} if {conds} and it has {level}"
+        return f"{result} and {level}" if result else f" with {level}"
+    level = f"top {k} in points for among every team that ends {record}"
+    if conds:
+        return f"{result} if {conds} and it finishes {level}"
+    return f"{result} if it finishes {level}"
+
+
+def _goal_lines(t, goal, wins, this_week, future, spots, byes, names, clinch: bool = True) -> list[str]:
     mine = next((g for g in this_week if t in g), None)
     others = [g for g in this_week if g is not mine]
     if len(others) > MAX_OTHER_GAMES:
@@ -137,10 +199,10 @@ def _goal_lines(t, goal, wins, this_week, future, spots, byes, names) -> list[st
 
     label = _GOAL_LABEL[goal]
     if mine is None:
-        clinch, out = outcomes(None)
+        clinch_set, out = outcomes(None)
         lines = []
-        if clinch:
-            lines.append(f"Clinches {label}" + _if(_conditions(others, clinch, names), " this week"))
+        if clinch_set and clinch:
+            lines.append(f"Clinches {label}" + _if(_conditions(others, clinch_set, names), " this week"))
         if out:
             lines.append("Eliminated" + _if(_conditions(others, out, names), " this week"))
         return lines
@@ -148,7 +210,7 @@ def _goal_lines(t, goal, wins, this_week, future, spots, byes, names) -> list[st
     win_clinch, win_out = outcomes(True)
     loss_clinch, loss_out = outcomes(False)
     lines = []
-    line = _either(_conditions(others, win_clinch, names), _conditions(others, loss_clinch, names))
+    line = _either(_conditions(others, win_clinch, names), _conditions(others, loss_clinch, names)) if clinch else None
     if line:
         lines.append(f"Clinches {label} {line}")
     line = _either(_conditions(others, win_out, names), _conditions(others, loss_out, names), win_first=False)
@@ -209,8 +271,16 @@ def _conditions(games: list[tuple[int, int]], good: set[tuple], names: dict[int,
     if not terms or len(terms) > MAX_TERMS:
         return "it gets some help"
     parts = [[_beats(games[i], v, names) for i, v in sorted(term.items())] for term in terms]
-    text = " or ".join(p[0] if len(p) == 1 else "both " + " and ".join(p) for p in parts)
+    text = " or ".join(_all_of(p) for p in parts)
     return text if covered == good else f"{text} (or other combinations)"
+
+
+def _all_of(parts: list[str]) -> str:
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return f"both {parts[0]} and {parts[1]}"
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
 def _beats(game: tuple[int, int], home_won: int, names: dict[int, str]) -> str:

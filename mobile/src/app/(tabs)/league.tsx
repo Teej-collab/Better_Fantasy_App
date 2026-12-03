@@ -71,8 +71,9 @@ function eliteHeading(section: LeagueSectionKey, season: number | null): { kicke
 }
 
 function LeagueScreenContent() {
-  // ?view=playoffs (+ a shared what-if's w) opens Standings → Playoffs.
-  const params = useLocalSearchParams<{ section?: string; view?: string; w?: string }>();
+  // ?view=playoffs (+ a shared what-if's w) opens Standings → Playoffs;
+  // &mode=path opens Your Path there (the playoff scenarios push).
+  const params = useLocalSearchParams<{ section?: string; view?: string; mode?: string; w?: string }>();
   const accent = useAppearance().accent;
   const leagueName = useActiveLeagueName().data;
   const seasons = useSeasons().data ?? [];
@@ -158,7 +159,7 @@ function LeagueScreenContent() {
             />
           )}
           {section === 'league' && <LeagueOverview season={shownSeason} />}
-          {section === 'standings' && <StandingsSection key={params.w ?? params.view ?? 'standings'} season={shownSeason} initialView={params.view} whatIf={params.w} />}
+          {section === 'standings' && <StandingsSection key={params.w ?? `${params.view ?? 'standings'}-${params.mode ?? ''}`} season={shownSeason} initialView={params.view} initialMode={params.mode} whatIf={params.w} />}
           {section === 'schedule' && <ScheduleSection key={shownSeason ?? 'schedule'} season={shownSeason} />}
           {section === 'powerRankings' && <PowerRankingsSection season={shownSeason} />}
           {section === 'rivalries' && <RivalriesSection />}

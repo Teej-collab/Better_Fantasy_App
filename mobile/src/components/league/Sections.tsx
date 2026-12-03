@@ -249,7 +249,7 @@ function ActivePolls({ leagueId }: { leagueId: number }) {
 
 type StandingsView = 'standings' | 'scoreboard' | 'playoffs';
 
-export function StandingsSection({ season, initialView, whatIf }: { season: number | null; initialView?: string; whatIf?: string }) {
+export function StandingsSection({ season, initialView, initialMode, whatIf }: { season: number | null; initialView?: string; initialMode?: string; whatIf?: string }) {
   const standingsQ = useStandings(season);
   // A link (a shared what-if from chat) can open straight onto Playoffs.
   const [view, setView] = useState<StandingsView>(initialView === 'playoffs' || whatIf ? 'playoffs' : 'standings');
@@ -274,7 +274,7 @@ export function StandingsSection({ season, initialView, whatIf }: { season: numb
         </>
       )}
       {view === 'scoreboard' && season !== null && <WeekScoreboard season={season} />}
-      {view === 'playoffs' && hasPlayoffs && <BracketExperience embedded initialMode={whatIf ? 'whatif' : undefined} initialW={whatIf} />}
+      {view === 'playoffs' && hasPlayoffs && <BracketExperience embedded initialMode={whatIf ? 'whatif' : initialMode} initialW={whatIf} />}
     </View>
   );
 }

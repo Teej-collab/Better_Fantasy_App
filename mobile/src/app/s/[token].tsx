@@ -59,7 +59,7 @@ function screenFor(s: Shared): Href | null {
 }
 
 export default function SharedLinkScreen() {
-  const { token } = useLocalSearchParams<{ token: string }>();
+  const { token, full } = useLocalSearchParams<{ token: string; full?: string }>();
   const me = useMe().data;
   const [outside, setOutside] = useState<Shared | null>(null);
   const [guide, setGuide] = useState<Shared | null>(null);
@@ -95,7 +95,11 @@ export default function SharedLinkScreen() {
           router.replace({ pathname: '/start/join', params: { code: shared.card.invite_code } });
           return;
         }
-        const target = screenFor(shared);
+        // The playoff push (2026-12-02): the league's standings link with
+        // ?full=1 opens the full Playoff Picture (builds before this one
+        // fall through to Standings below).
+        const target: Href | null =
+          full === '1' && shared.kind === 'standings' ? ({ pathname: '/playoff-picture', params: { s: token } } as unknown as Href) : screenFor(shared);
         if (!target) {
           setOutside(shared);
           return;
@@ -118,7 +122,7 @@ export default function SharedLinkScreen() {
     return () => {
       live = false;
     };
-  }, [token, me]);
+  }, [token, full, me]);
 
   async function openPath(shared: Shared) {
     setOpening(true);
