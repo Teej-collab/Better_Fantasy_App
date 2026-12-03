@@ -10,9 +10,11 @@ No credentials anywhere:
     stat line (ESPN stat ids; stat_lines.ESPN_TO_CATEGORY).
   - Vegas lines off ESPN's public scoreboard: spread and over/under,
     turned into each team's implied points.
+  - Practice squads off ESPN's public team rosters.
 
 Team codes come back in this app's convention (Washington is "WSH").
 """
+import asyncio
 import json
 
 import httpx
@@ -103,6 +105,36 @@ async def espn_week_projections(season: int, week: int, limit: int = 1200) -> li
             "stats": stats,
         })
     return out
+
+
+_ESPN_ROSTER = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team_id}/roster"
+
+
+async def espn_practice_squad() -> list[dict]:
+    """[{espn_id, name, position, team}] — every player on an NFL practice
+    squad, off ESPN's public team rosters. Sleeper lists these players as
+    plain "Active" (Dameon Pierce, Kendre Miller in 2026), so this is the
+    only feed that tells them apart from the active roster."""
+
+    async def one(client, team_id, team):
+        response = await client.get(_ESPN_ROSTER.format(team_id=team_id))
+        response.raise_for_status()
+        out = []
+        for group in response.json().get("athletes", []):
+            for a in group.get("items", []):
+                if (a.get("status") or {}).get("type") != "practice-squad":
+                    continue
+                out.append({
+                    "espn_id": int(a["id"]) if str(a.get("id", "")).isdigit() else None,
+                    "name": a.get("displayName") or a.get("fullName") or "",
+                    "position": (a.get("position") or {}).get("abbreviation"),
+                    "team": team,
+                })
+        return out
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        results = await asyncio.gather(*(one(client, tid, team) for tid, team in _ESPN_TEAM.items()))
+    return [p for team in results for p in team]
 
 
 async def vegas_lines(season: int, week: int) -> list[dict]:

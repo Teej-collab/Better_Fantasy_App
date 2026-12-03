@@ -30,7 +30,7 @@ import re
 
 from app.domain.projections import accuracy, stat_lines
 from app.domain.projections.distribution import simulate
-from app.domain.projections.model import _OUT, _PLAY_SHARE, ProjectionModel
+from app.domain.projections.model import _OUT, _PLAY_SHARE, PRACTICE_SQUAD, ProjectionModel
 from app.domain.projections.scoring import expected_points, floor_ceiling
 from app.domain.scoring_engine import rules_dict_from_rows
 from app.providers import projection_feeds as feeds
@@ -130,7 +130,8 @@ async def _any_idp_league(conn, season: int) -> bool:
 def _apply_availability(sources: dict[str, dict[str, dict]], universe: dict[str, dict]) -> None:
     """Injury status is the engine's call, not each feed's: Sleeper's and
     ESPN's projections lag on it (an IR'd receiver can still carry a full
-    line). Every player ruled out (Out, IR, PUP, suspended…) gets one
+    line). Every player ruled out (Out, IR, PUP, suspended, practice
+    squad…) gets one
     explicit zero line — every source dropped — so no source, and no
     screen's old fallback projection (free agents, rosters), can put
     points back on him. A doubtful or
@@ -186,6 +187,19 @@ async def build_lines(conn, season: int, week: int, *, future: bool = False) -> 
     by_name = {}
     for r in players:
         by_name.setdefault((_name_key(r["full_name"]), r["position"]), r["sleeper_player_id"])
+    # Practice squad: Sleeper calls these players "Active", so without
+    # ESPN's rosters a stashed back with an old workload projects like a
+    # starter (2026-12 feedback: Kendre Miller, Dameon Pierce). He's out
+    # unless he's on the 53 — a game-day elevation is a coin flip we
+    # don't bet a lineup on. Later weeks too: a practice-squad player
+    # stays one until he's signed up.
+    try:
+        for p in await feeds.espn_practice_squad():
+            pid = by_espn.get(p["espn_id"]) or by_name.get((_name_key(p["name"]), p["position"]))
+            if pid in universe and universe[pid]["injury_status"] not in _OUT:
+                universe[pid]["injury_status"] = PRACTICE_SQUAD
+    except Exception:
+        logger.warning("ESPN practice squad fetch failed (season=%s week=%s)", season, week, exc_info=True)
 
     history = [
         {**dict(r), "stats": json.loads(r["stats"])}

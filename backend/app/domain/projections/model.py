@@ -42,7 +42,10 @@ IDP = ("DL", "LB", "DB")
 _IDP_STATS = {"idp_tkl": "idp_tackle", "idp_sack": "idp_sack", "idp_int": "idp_int", "idp_pass_def": "idp_pass_def",
               "idp_tkl_loss": "idp_tfl", "idp_qb_hit": "idp_qb_hit", "idp_def_td": "idp_td"}
 
-_OUT = {"Out", "IR", "PUP", "Suspended", "NFI", "COV", "Inactive"}
+# Not a Sleeper designation: the engine sets it from ESPN's rosters
+# (engine.build_lines), since Sleeper lists practice-squad players as Active.
+PRACTICE_SQUAD = "Practice Squad"
+_OUT = {"Out", "IR", "PUP", "Suspended", "NFI", "COV", "Inactive", PRACTICE_SQUAD}
 # Questionable players play most weeks; like ESPN and Sleeper the line
 # assumes he plays, shaded a little for the chance he sits or is limited.
 _PLAY_SHARE = {"Doubtful": 0.25, "Questionable": 0.96}

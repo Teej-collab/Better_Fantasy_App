@@ -85,7 +85,8 @@ async def test_engine_projects_each_league_in_its_own_scoring(pool, monkeypatch)
     async with pool.acquire() as conn:
         await conn.execute(
             "INSERT INTO players (sleeper_player_id, full_name, position, fantasy_positions, pro_team, status, is_draftable) "
-            "VALUES ('test-proj-wr', 'Projection Wideout', 'WR', '{WR}', 'AAA', 'Active', TRUE) ON CONFLICT DO NOTHING"
+            "VALUES ('test-proj-wr', 'Projection Wideout', 'WR', '{WR}', 'AAA', 'Active', TRUE), "
+            "('test-proj-ps', 'Stashed Back', 'RB', '{RB}', 'AAA', 'Active', TRUE) ON CONFLICT DO NOTHING"
         )
         user_id = await conn.fetchval(
             "INSERT INTO users (email, password_hash, display_name) VALUES ('test-proj@example.com', 'x', 'P') RETURNING id"
@@ -108,7 +109,10 @@ async def test_engine_projects_each_league_in_its_own_scoring(pool, monkeypatch)
     async def fake_sleeper_week(season, wk, kind):
         if kind == "projections":
             return [{"sleeper_player_id": "test-proj-wr", "position": "WR", "team": "AAA", "opponent": "BBB",
-                     "injury_status": None, "stats": sleeper_line}]
+                     "injury_status": None, "stats": sleeper_line},
+                    # Sleeper calls him Active and projects him; ESPN has him on the practice squad.
+                    {"sleeper_player_id": "test-proj-ps", "position": "RB", "team": "AAA", "opponent": "BBB",
+                     "injury_status": None, "stats": {"rush_att": 15, "rush_yd": 60}}]
         return []
 
     async def fake_espn(season, wk, limit=1200):
@@ -121,6 +125,10 @@ async def test_engine_projects_each_league_in_its_own_scoring(pool, monkeypatch)
     async def fake_scoreboard(wk, season):
         return []
 
+    async def fake_practice_squad():
+        return [{"espn_id": None, "name": "Stashed Back", "position": "RB", "team": "AAA"}]
+
+    monkeypatch.setattr(projection_feeds, "espn_practice_squad", fake_practice_squad)
     monkeypatch.setattr(projection_feeds, "sleeper_week", fake_sleeper_week)
     monkeypatch.setattr(projection_feeds, "espn_week_projections", fake_espn)
     monkeypatch.setattr(projection_feeds, "vegas_lines", fake_vegas)
@@ -153,6 +161,11 @@ async def test_engine_projects_each_league_in_its_own_scoring(pool, monkeypatch)
         card = await player_projection(conn, leagues[0], TEST_SEASON, "test-proj-wr", week)
     assert card["points"] == float(ppr["projected_points"]) and card["by_source"] == by_source
     assert card["stat_line"]["rec"] > 5 and card["why"]["team"] == "AAA"
+
+    # The practice-squad back: zero, with the reason on his card.
+    async with pool.acquire() as conn:
+        stashed = await player_projection(conn, leagues[0], TEST_SEASON, "test-proj-ps", week)
+    assert stashed["points"] == 0 and stashed["why"] == {"status": "Practice Squad"}
 
     # Rosters read the league's own number over the old global one.
     async with pool.acquire() as conn:
