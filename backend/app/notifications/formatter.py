@@ -511,8 +511,11 @@ def playoff_mood(status: str, lines: list[str]) -> str:
         return "locked" if status == "clinched" or any(l.startswith(("Clinched", "Locked")) for l in lines) else "help"
     if len(open_lines) < len(lines):
         return "bye" if any("first-round bye" in l for l in open_lines) else "seed"
+    # A win does it on its own: "…with a win" alone or before ", or with
+    # a loss if…", not "…with a win if…".
     first = open_lines[0]
-    return "control" if first in ("Clinches a playoff spot with a win", "Clinches a playoff spot this week, win or lose", "Clinches a playoff spot this week") else "help"
+    sure = ("Clinches a playoff spot with a win", "Clinches a playoff spot this week")
+    return "control" if any(first == x or first.startswith(x + ",") for x in sure) else "help"
 
 
 def playoff_push(week: int, last_week: bool, mood: str, pick: int, token: str, league_id: int) -> dict:

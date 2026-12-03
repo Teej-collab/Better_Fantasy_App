@@ -167,6 +167,7 @@ def test_playoff_push_mood_and_copy():
     mood = formatter.playoff_mood
     assert mood("alive", ["Clinches a playoff spot with a win", "Eliminated with a loss"]) == "control"
     assert mood("alive", ["Clinches a playoff spot with a win if A beats B", "Eliminated with a loss"]) == "help"
+    assert mood("alive", ["Clinches a playoff spot with a win, or with a loss if both A beats B and C beats D"]) == "control"
     assert mood("alive", ["Eliminated with a loss"]) == "help"
     assert mood("alive", ["Clinched a playoff spot", "Clinches the 1 seed with a win"]) == "seed"
     assert mood("alive", ["Clinched a playoff spot", "Clinches a first-round bye with a win"]) == "bye"
