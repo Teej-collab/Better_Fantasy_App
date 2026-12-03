@@ -35,6 +35,11 @@ def _fake_sleeper(monkeypatch, season=TEST_SEASON):
              "players_points": {"test-sl-qb": 20.2, "test-sl-rb": 11.3, "WAS": 7.0, "test-sl-bench": 3.0}},
             {"roster_id": 2, "matchup_id": 1, "points": 88.25, "starters": [], "players": [], "players_points": {}},
         ],
+        # A regular-season week still to come (playoffs start in 15).
+        f"/league/{LEAGUE_ID}/matchups/14": [
+            {"roster_id": 1, "matchup_id": 1, "points": 0},
+            {"roster_id": 2, "matchup_id": 1, "points": 0},
+        ],
     }
 
     async def fake_get(path):
@@ -81,11 +86,15 @@ async def test_connecting_a_sleeper_league_brings_in_teams_scores_and_lineups(po
             "SELECT espn_team_id, team_name FROM teams_by_season WHERE league_id = $1 AND season = $2", league_id, TEST_SEASON
         )}
         matchup = await conn.fetchrow("SELECT home_score, away_score FROM matchups WHERE league_id = $1 AND week = 1", league_id)
+        # The rest of the regular season is on the schedule too (2026-12-02):
+        # clinch marks and playoff scenarios need the games left.
+        future = await conn.fetchrow("SELECT home_score, away_score, is_playoff FROM matchups WHERE league_id = $1 AND week = 14", league_id)
         lineup = {r["player_name"]: (r["lineup_slot"], float(r["points_scored"])) for r in await conn.fetch(
             "SELECT player_name, lineup_slot, points_scored FROM rosters WHERE league_id = $1 AND week = 1", league_id
         )}
     assert teams == {1: "Nap Time", 2: "Team sleepy2"}
     assert (float(matchup["home_score"]), float(matchup["away_score"])) == (101.5, 88.25)
+    assert future is not None and float(future["home_score"]) == 0 and not future["is_playoff"]
     assert lineup["Sleeper QB"] == ("QB", 20.2)
     assert lineup["Sleeper RB"] == ("RB", 11.3)
     assert lineup["Sleeper WR"] == ("BE", 3.0)

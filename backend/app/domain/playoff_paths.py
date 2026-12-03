@@ -37,7 +37,7 @@ IN, OUT, OPEN = "in", "out", "open"
 
 async def get_team_paths(conn, season: int, league_id: int, team_id: int) -> dict | None:
     world = await get_playoff_world(conn, season, league_id)
-    if world is None or team_id not in {t["team_id"] for t in world["teams"]}:
+    if world is None or not world.get("schedule_complete", True) or team_id not in {t["team_id"] for t in world["teams"]}:
         return None
     if ranks_by_points(await get_league_format(conn, league_id)):
         return None

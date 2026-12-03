@@ -601,6 +601,12 @@ async def get_playoff_world(conn, season: int, league_id: int = DEFAULT_LEAGUE_I
         "weeks_per_matchup": weeks_per_matchup,
         "start_week": start_week,
         "regular_season_last_week": last_regular_week,
+        # The schedule reaches the week before the playoffs (2026-12-02):
+        # a Sleeper league only had games through the current week, so
+        # Week 13 read as its last regular week when 14 was still to
+        # come, and its scenarios and clinch marks were wrong. Nothing
+        # that reasons about "the rest of the season" may run without it.
+        "schedule_complete": settings["start_week"] is None or (last_regular_week or 0) >= settings["start_week"] - 1,
         "toilet_bowl_punishment": TOILET_BOWL_PUNISHMENT,
         "teams": [dict(t) for t in teams],
         "schedule": schedule,

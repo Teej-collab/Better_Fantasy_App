@@ -209,7 +209,11 @@ class SleeperProvider(FantasyProvider):
     async def sync_matchups(self, pool, season: int, league_id: int = 1) -> int:
         league = await self._league()
         playoff_start = int((league.get("settings") or {}).get("playoff_week_start") or 0)
-        last = min(await self.get_current_week(season), MAX_WEEK)
+        # The whole regular season, not just the weeks so far (2026-12-02):
+        # clinch marks and playoff scenarios reason about the games left,
+        # so a week still to come has to be here (0-0 until it's played;
+        # standings skip 0-0 rows).
+        last = min(max(await self.get_current_week(season), playoff_start - 1 if playoff_start else 0), MAX_WEEK)
         saved = 0
         async with pool.acquire() as conn:
             for week in range(1, last + 1):

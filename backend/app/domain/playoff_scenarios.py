@@ -59,7 +59,7 @@ _GOAL_LABEL = {PLAYOFFS: "a playoff spot", BYE: "a first-round bye", TOP_SEED: "
 
 async def get_week_scenarios(conn, season: int, league_id: int) -> dict | None:
     world = await get_playoff_world(conn, season, league_id)
-    if world is None:
+    if world is None or not world.get("schedule_complete", True):
         return None
     names = {t["team_id"]: t["name"] for t in world["teams"]}
     by_points = ranks_by_points(await get_league_format(conn, league_id))

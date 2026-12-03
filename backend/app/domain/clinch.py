@@ -53,7 +53,7 @@ async def get_clinch_marks(conn, season: int, league_id: int) -> dict:
     """{"marks": {team_id: [mark, ...]}, "byes": n, "playoff_team_count": n}.
     Empty marks when the league has no playoff settings to judge against."""
     world = await get_playoff_world(conn, season, league_id)
-    if world is None:
+    if world is None or not world.get("schedule_complete", True):
         return {"marks": {}, "byes": 0, "playoff_team_count": None}
     spots = world["playoff_team_count"]
     byes = bye_count(spots)
