@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -173,11 +174,109 @@ function YouOwe({ deadline, isPast, mine }: { deadline: string | null; isPast: b
 
 // "Submit a Chug": record one now or pick a video, then show the grade.
 // Commissioners can credit it to someone else.
+// A recorded chug is kept until it's graded. The camera's clip lives in
+// the picker's temp cache and nowhere else (it never reaches Photos), so
+// an upload that dropped — phone locked or app left during the 1-3
+// minutes of upload and grading — used to mean chugging again (Bo,
+// 2026-12-02; Railway showed the drops as 499s). It's copied to the
+// app's documents, remembered across a restart, and offered again.
+const PENDING_KEY = 'chug-pending-upload';
+type PendingChug = { uri: string; creditId: number | null };
+
+async function keepRecording(uri: string): Promise<string> {
+  try {
+    const { File, Paths } = await import('expo-file-system');
+    const ext = uri.split('?')[0].split('.').pop()?.toLowerCase() || 'mp4';
+    const dest = new File(Paths.document, `pending-chug.${ext}`);
+    if (dest.uri === uri) return uri;
+    if (dest.exists) dest.delete();
+    await new File(uri).copy(dest);
+    return dest.uri;
+  } catch {
+    return uri; // Still uploadable from the cache this time; just not kept.
+  }
+}
+
+async function forgetPending(pending: PendingChug | null) {
+  await AsyncStorage.removeItem(PENDING_KEY).catch(() => {});
+  if (!pending) return;
+  try {
+    const { File, Paths } = await import('expo-file-system');
+    const file = new File(pending.uri);
+    // Only ever delete our own kept copy, never a library original.
+    if (file.uri.startsWith(Paths.document.uri) && file.exists) file.delete();
+  } catch {
+    // Leftover file; the next recording replaces it.
+  }
+}
+
+async function loadPending(): Promise<PendingChug | null> {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const pending = JSON.parse(raw) as PendingChug;
+    const { File } = await import('expo-file-system');
+    if (!new File(pending.uri).exists) {
+      await AsyncStorage.removeItem(PENDING_KEY);
+      return null;
+    }
+    return pending;
+  } catch {
+    return null;
+  }
+}
+
 function ChugUpload({ creditable }: { creditable?: { id: number; name: string }[] }) {
   const [creditTo, setCreditTo] = useState<{ id: number; name: string } | null>(null);
   const [status, setStatus] = useState<'idle' | 'uploading' | 'done' | 'error'>('idle');
   const [result, setResult] = useState<ChugUploadResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A recording that hasn't been graded yet (see PENDING_KEY).
+  const [pending, setPending] = useState<PendingChug | null>(null);
+
+  useEffect(() => {
+    void loadPending().then((p) => {
+      if (p) {
+        setPending(p);
+        setStatus((s) => (s === 'idle' ? 'error' : s));
+        setError((e) => e ?? "Your last recording didn't finish uploading.");
+      }
+    });
+  }, []);
+
+  async function send(video: PendingChug) {
+    setStatus('uploading');
+    setError(null);
+    setResult(null);
+    // Auto-lock mid-upload is what drops it; the screen stays on until it's graded.
+    let awake = false;
+    try {
+      const KeepAwake = await import('expo-keep-awake');
+      await KeepAwake.activateKeepAwakeAsync('chug-upload');
+      awake = true;
+    } catch {
+      // Not fatal.
+    }
+    try {
+      const graded = await uploadChugVideo(video.uri, video.creditId ?? undefined);
+      setResult(graded);
+      setStatus('done');
+      setPending(null);
+      void forgetPending(video);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void queryClient.invalidateQueries({ queryKey: ['chug-leaderboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['chug-feed'] });
+      void queryClient.invalidateQueries({ queryKey: ['chug-deadline'] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Upload failed');
+      setStatus('error');
+    } finally {
+      if (awake) {
+        const KeepAwake = await import('expo-keep-awake');
+        void KeepAwake.deactivateKeepAwake('chug-upload');
+      }
+    }
+  }
 
   async function pick(source: 'camera' | 'library') {
     if (source === 'camera') {
@@ -201,21 +300,24 @@ function ChugUpload({ creditable }: { creditable?: { id: number; name: string }[
     if (picked.canceled || !picked.assets[0]) return;
     const asset = picked.assets[0];
 
-    setStatus('uploading');
-    setError(null);
-    setResult(null);
-    try {
-      const graded = await uploadChugVideo(asset.uri, creditTo?.id);
-      setResult(graded);
-      setStatus('done');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      void queryClient.invalidateQueries({ queryKey: ['chug-leaderboard'] });
-      void queryClient.invalidateQueries({ queryKey: ['chug-feed'] });
-      void queryClient.invalidateQueries({ queryKey: ['chug-deadline'] });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Upload failed');
-      setStatus('error');
+    // A library pick is still in Photos; only a fresh recording needs keeping.
+    const video: PendingChug = {
+      uri: source === 'camera' ? await keepRecording(asset.uri) : asset.uri,
+      creditId: creditTo?.id ?? null,
+    };
+    if (source === 'camera') {
+      if (pending && pending.uri !== video.uri) void forgetPending(pending);
+      await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(video)).catch(() => {});
     }
+    setPending(video);
+    await send(video);
+  }
+
+  function discardPending() {
+    void forgetPending(pending);
+    setPending(null);
+    setStatus('idle');
+    setError(null);
   }
 
   function chooseCredit() {
@@ -277,6 +379,20 @@ function ChugUpload({ creditable }: { creditable?: { id: number; name: string }[
         </View>
       )}
       {status === 'error' && error && <Text style={styles.error}>{error}</Text>}
+      {status === 'error' && pending && (
+        <View style={styles.uploadButtons}>
+          <Pressable
+            onPress={() => void send(pending)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.chooseButton, pressed && styles.pressed]}>
+            <Text style={styles.chooseText}>Upload it again</Text>
+          </Pressable>
+          <Pressable onPress={discardPending} accessibilityRole="button" hitSlop={6} style={styles.discard}>
+            <Text style={eliteText.small}>Discard</Text>
+          </Pressable>
+        </View>
+      )}
+      {uploading && <Text style={eliteText.small}>Keep the app open until it&apos;s graded.</Text>}
       {status === 'done' && result && !result.can_to_mouth && <Text style={eliteText.small}>{result.message}</Text>}
       {status === 'done' && result && result.can_to_mouth && (
         // The grade and the roast; Share sends the chug card (components/ShareSheet.tsx).
@@ -765,6 +881,7 @@ const styles = StyleSheet.create({
   gradeTileTitle: { fontFamily: ANTON, fontSize: 17, lineHeight: 22 },
   gradeTileCaption: { color: Elite.soft, fontSize: 11 },
   uploadButtons: { flexDirection: 'row', gap: 10 },
+  discard: { justifyContent: 'center', paddingHorizontal: 8 },
   recordButton: { flex: 1.3, minHeight: 52, borderRadius: 16, backgroundColor: Elite.orange, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, shadowColor: Elite.orange, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
   recordDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#1a0b00' },
   recordText: { color: '#1a0b00', fontSize: 16, fontWeight: '800' },
