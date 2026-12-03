@@ -46,8 +46,12 @@ export function SharedBetCard({ betId, mine }: { betId: number; mine: boolean })
   if (!bet) {
     return <div className="h-24 w-72 animate-pulse rounded-xl bg-black/5 dark:bg-white/5" aria-label="Loading bet" />;
   }
+  // Sized off the viewport, never a percentage of the bubble: the bubble
+  // shrinks to fit its content, and on Android Chrome "max-w-full"
+  // resolved against that and crushed the legs to a couple letters a
+  // line (2026-11 feedback). 85vw is the message row's cap, less padding.
   return (
-    <div className="w-80 max-w-full">
+    <div className="w-[min(20rem,calc(85vw-3rem))] shrink-0">
       <BetCard bet={bet} shared={!mine} />
     </div>
   );
