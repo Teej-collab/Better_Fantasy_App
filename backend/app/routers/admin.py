@@ -319,6 +319,22 @@ async def trigger_projection_engine(request: Request, week: int | None = None, r
     return {"week": week, **results}
 
 
+@router.post("/history/import")
+async def trigger_history_import(request: Request, league_id: int):
+    """Imports a league's drafts and roster moves from ESPN or Sleeper
+    (app/domain/league_history.py) — every season it can, replacing what
+    an earlier import wrote. Site admin only."""
+    from app.domain import league_history
+
+    payload = _require_session(request)
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await require_site_admin(conn, payload)
+        results = await league_history.import_league_history(conn, league_id)
+    record_job_run("history_import")
+    return {"league_id": league_id, "seasons": results}
+
+
 @router.get("/projections/accuracy")
 async def projection_accuracy(request: Request):
     """Each source's graded misses this season, by position (accuracy.py)."""
