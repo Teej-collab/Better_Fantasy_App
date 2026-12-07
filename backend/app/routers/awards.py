@@ -19,7 +19,7 @@ from app.auth.config import SessionConfig
 from app.auth.league_context import require_commissioner_of, require_league_access, require_league_commissioner
 from app.auth.session import decode_session_token, get_session_token
 from app.db import get_pool
-from app.domain import awards_all_time, narrative_engine, recap_release, team_profile, weekly_awards
+from app.domain import awards_all_time, narrative_engine, recap_release, season_analytics, team_profile, weekly_awards
 from app.domain.draft_grades import get_draft_grade, get_draft_grades_for_season
 from app.domain.draft_narratives import get_draft_narrative
 from app.providers.nfl_scoreboard import get_week_scoreboard, is_week_final
@@ -54,6 +54,17 @@ async def season_awards(
         "champion": dict(champion) if champion is not None else None,
         "awards": [dict(a) for a in awards],
     }
+
+
+@router.get("/seasons/{season}/analytics")
+async def season_analytics_view(
+    season: int, league_id: int = Depends(require_league_access), pool=Depends(get_pool)
+):
+    """Every team's season so far (finished regular-season weeks): which
+    positions carried it, flex usage, lineup efficiency, top players and
+    luck — app/domain/season_analytics.py. League-wide on purpose."""
+    async with pool.acquire() as conn:
+        return await season_analytics.build_season_analytics(conn, season, league_id)
 
 
 @router.get("/seasons/{season}/draft-grades")
