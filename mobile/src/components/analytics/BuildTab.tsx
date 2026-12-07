@@ -4,13 +4,13 @@ import { EliteCard } from '@/components/elite/Elite';
 import { Text } from '@/components/Text';
 import type { SeasonAnalytics, TeamAnalytics } from '@/lib/analyticsTypes';
 
-import { Big, Body, Diverging, GREEN, Kicker, kit, Mono, Section, signed, Stacked, Sub, Swatch, fmt1 } from './kit';
+import { Big, Body, Diverging, GREEN, Kicker, kit, Mono, Section, signed, Stacked, Sub, Swatch, fmt1, SERIES } from './kit';
 
 const SEGMENTS = [
   { key: 'draft', label: 'Draft', color: GREEN },
-  { key: 'pickup', label: 'Pickups', color: 'rgba(255,255,255,0.72)' },
-  { key: 'trade', label: 'Trades', color: 'rgba(255,255,255,0.4)' },
-  { key: 'unrecorded', label: 'Unrecorded', color: 'rgba(255,255,255,0.14)' },
+  { key: 'pickup', label: 'Pickups', color: SERIES.two },
+  { key: 'trade', label: 'Trades', color: SERIES.three },
+  { key: 'unrecorded', label: 'Unrecorded', color: SERIES.none },
 ] as const;
 
 // How a team was built (canvas artboard "How the team was built"):

@@ -13,6 +13,14 @@ import { haptics } from '@/lib/haptics';
 export const GREEN = Elite.green;
 export const DIM_BAR = 'rgba(255,255,255,0.34)';
 
+// Chart series colors (2026-12-07, "Broadcast" from the canvas's chart
+// color options): green leads (RB, the draft); cyan and pink are the
+// second and third series. Picked over two greys, which read as "one of
+// these is switched off" (Niko), and kept apart for red-green color
+// blind eyes (orange and amber blur into the green).
+export const SERIES = { one: GREEN, two: '#22d3ee', three: '#ff5fa2', none: 'rgba(255,255,255,0.14)' } as const;
+export const FLEX_COLORS: Record<string, string> = { RB: SERIES.one, TE: SERIES.two, WR: SERIES.three, QB: '#ffffff' };
+
 export const fmt1 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
 export function ordinal(n: number): string {

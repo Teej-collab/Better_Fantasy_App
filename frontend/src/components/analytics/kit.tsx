@@ -32,7 +32,9 @@ export const POSITION_WORDS: Record<string, string> = {
   DB: "defensive backs",
 };
 
-export const FLEX_COLORS: Record<string, string> = { RB: GREEN, TE: "rgba(255,255,255,0.72)", WR: "rgba(255,255,255,0.28)", QB: "#ffffff" };
+// Chart series colors (2026-12-07, "Broadcast"; mirrors mobile kit.tsx).
+export const SERIES = { one: GREEN, two: "#22d3ee", three: "#ff5fa2", none: "rgba(255,255,255,0.14)" } as const;
+export const FLEX_COLORS: Record<string, string> = { RB: SERIES.one, TE: SERIES.two, WR: SERIES.three, QB: "#ffffff" };
 
 export function Kicker({ children, lit = false }: { children: ReactNode; lit?: boolean }) {
   return (

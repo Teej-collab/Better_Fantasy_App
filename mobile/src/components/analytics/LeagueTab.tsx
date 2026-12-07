@@ -6,9 +6,8 @@ import { Fonts } from '@/constants/theme';
 import { haptics } from '@/lib/haptics';
 import type { SeasonAnalytics } from '@/lib/analyticsTypes';
 
-import { Body, GREEN, Kicker, kit, Meter, Mono, Section, Stacked, Sub, Swatch } from './kit';
+import { Body, GREEN, Kicker, kit, Meter, Mono, Section, Stacked, Sub, Swatch, FLEX_COLORS } from './kit';
 
-const FLEX_COLORS: Record<string, string> = { RB: GREEN, TE: 'rgba(255,255,255,0.72)', WR: 'rgba(255,255,255,0.28)', QB: '#ffffff' };
 
 function cellStyle(v: number, top: boolean) {
   if (top && v > 0) return { backgroundColor: GREEN, color: '#06110a' };

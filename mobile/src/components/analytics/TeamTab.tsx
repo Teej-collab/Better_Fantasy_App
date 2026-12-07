@@ -5,9 +5,8 @@ import { Text } from '@/components/Text';
 import { Fonts } from '@/constants/theme';
 import type { SeasonAnalytics, TeamAnalytics } from '@/lib/analyticsTypes';
 
-import { Big, Body, Chip, Diverging, GREEN, Kicker, kit, Meter, Mono, ordinal, POSITION_WORDS, record, Section, signed, Stacked, Sub, Swatch, fmt1 } from './kit';
+import { Big, Body, Chip, Diverging, GREEN, Kicker, kit, Meter, Mono, ordinal, POSITION_WORDS, record, Section, signed, Stacked, Sub, Swatch, fmt1, FLEX_COLORS } from './kit';
 
-const FLEX_COLORS: Record<string, string> = { RB: GREEN, TE: 'rgba(255,255,255,0.72)', WR: 'rgba(255,255,255,0.28)', QB: '#ffffff' };
 const lastName = (n: string) => n.split(' ').slice(-1)[0];
 
 // One team's season (canvas artboard "Team season"): what carried it,

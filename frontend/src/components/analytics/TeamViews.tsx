@@ -1,7 +1,7 @@
 import { ANTON, ELITE, EliteCard } from "@/components/elite/Elite";
 import type { SeasonAnalytics, TeamAnalytics } from "@/lib/analyticsTypes";
 
-import { Big, Body, Chip, Diverging, FLEX_COLORS, fmt1, GREEN, Kicker, Meter, Mono, ordinal, POSITION_WORDS, record, Section, signed, Stacked, Sub, Swatch } from "./kit";
+import { Big, Body, Chip, Diverging, FLEX_COLORS, SERIES, fmt1, GREEN, Kicker, Meter, Mono, ordinal, POSITION_WORDS, record, Section, signed, Stacked, Sub, Swatch } from "./kit";
 
 const lastName = (n: string) => n.split(" ").slice(-1)[0];
 const nameOf = (data: SeasonAnalytics, teamId: number) => {
@@ -251,9 +251,9 @@ export function TeamView({ data, team, isMe }: { data: SeasonAnalytics; team: Te
 
 const SEGMENTS = [
   { key: "draft", label: "Draft", color: GREEN },
-  { key: "pickup", label: "Pickups", color: "rgba(255,255,255,0.72)" },
-  { key: "trade", label: "Trades", color: "rgba(255,255,255,0.4)" },
-  { key: "unrecorded", label: "Unrecorded", color: "rgba(255,255,255,0.14)" },
+  { key: "pickup", label: "Pickups", color: SERIES.two },
+  { key: "trade", label: "Trades", color: SERIES.three },
+  { key: "unrecorded", label: "Unrecorded", color: SERIES.none },
 ] as const;
 
 /** How a team was built: mirrors mobile BuildTab. */
