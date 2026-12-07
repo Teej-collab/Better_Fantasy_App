@@ -294,11 +294,14 @@ async def test_sync_marks_failure_when_the_teams_step_fails(pool, monkeypatch):
     async with _client() as client:
         await _sign_up(client, "test-espn-sync-failure@example.com")
         await client.post("/leagues", json={"name": "Test League ESPN Sync Failure"})
-        await client.post(
-            "/league/espn-connection", json={"espn_league_id": 1, "espn_s2": "s2", "espn_swid": "{swid}"}
+        # Not 1: CI's ESPN_LEAGUE_ID is 1, which is League #1's own ESPN
+        # league, so connecting it is (rightly) refused as a second copy.
+        connect = await client.post(
+            "/league/espn-connection", json={"espn_league_id": 556, "espn_s2": "s2", "espn_swid": "{swid}"}
         )
         await client.post("/league/espn-connection/sync")
         status_resp = await client.get("/league/espn-connection")
+    assert connect.status_code == 200, connect.text
     body = status_resp.json()
     assert body["last_sync_error"] == "ESPN session expired"
     # Never synced successfully, so last_synced_at stays null.

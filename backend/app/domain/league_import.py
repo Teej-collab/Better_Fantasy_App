@@ -130,8 +130,10 @@ async def existing_league(conn, platform: str, external_id: str | int) -> dict |
     row = await conn.fetchrow(
         """
         SELECT l.id, l.name,
-               (SELECT COALESCE(u.display_name, 'the commissioner') FROM league_members lm JOIN users u ON u.id = lm.user_id
-                WHERE lm.league_id = l.id AND lm.role = 'commissioner' ORDER BY lm.user_id LIMIT 1) AS commissioner
+               -- Outside the subquery too: a league with no commissioner row
+               -- read "Ask None for the invite".
+               COALESCE((SELECT u.display_name FROM league_members lm JOIN users u ON u.id = lm.user_id
+                WHERE lm.league_id = l.id AND lm.role = 'commissioner' ORDER BY lm.user_id LIMIT 1), 'the commissioner') AS commissioner
         FROM leagues l WHERE l.id = $1
         """,
         league_id,
