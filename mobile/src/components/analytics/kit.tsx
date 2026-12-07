@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
   track: { flex: 1, position: 'relative', justifyContent: 'center' },
   center: { position: 'absolute', left: '50%', top: -4, bottom: -4, width: StyleSheet.hairlineWidth * 2, backgroundColor: 'rgba(255,255,255,0.3)' },
   fill: { position: 'absolute' },
-  meter: { flexGrow: 1, flexShrink: 1, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
+  meter: { flexGrow: 1, flexShrink: 1, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
   stack: { flexDirection: 'row', borderRadius: 8, overflow: 'hidden', gap: 2 },
   swatch: { width: 10, height: 10, borderRadius: 3 },
   pickerWrap: { gap: 8 },
