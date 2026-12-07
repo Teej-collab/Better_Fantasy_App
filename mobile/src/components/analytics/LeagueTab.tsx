@@ -52,6 +52,7 @@ export function LeagueTab({ data, myTeamId, onOpenTeam }: { data: SeasonAnalytic
       </View>
 
       <Section title="Who carried who" aside="vs league avg">
+        <Body small>Each position’s points against the league’s average team. The lit cell is what carried them. Tap a team to open its season.</Body>
         <View style={styles.gridRow}>
           <View style={styles.teamCol}>
             <Kicker>Team</Kicker>
@@ -92,7 +93,6 @@ export function LeagueTab({ data, myTeamId, onOpenTeam }: { data: SeasonAnalytic
             })}
           </Pressable>
         ))}
-        <Body small>Each position’s points against the league’s average team. The lit cell is what carried them. Tap a team to open its season.</Body>
       </Section>
 
       {flexRows.length > 0 && (

@@ -39,6 +39,7 @@ export function LeagueView({ data, myTeamId, teamHref }: { data: SeasonAnalytics
         ))}
       </div>
       <Section title="Who carried who" aside="vs league avg">
+        <Body small>Each position’s points against the league’s average team. The lit cell is what carried them. Click a team to open its season.</Body>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] border-separate border-spacing-[3px]">
             <thead>
@@ -71,7 +72,6 @@ export function LeagueView({ data, myTeamId, teamHref }: { data: SeasonAnalytics
             </tbody>
           </table>
         </div>
-        <Body small>Each position’s points against the league’s average team. The lit cell is what carried them. Click a team to open its season.</Body>
       </Section>
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-3">

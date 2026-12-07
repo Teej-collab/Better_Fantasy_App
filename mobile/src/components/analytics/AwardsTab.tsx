@@ -50,11 +50,11 @@ export function AwardsTab({ data, myTeamId }: { data: SeasonAnalytics; myTeamId:
 const styles = StyleSheet.create({
   stack: { gap: 16 },
   head: { alignItems: 'center', gap: 8, paddingTop: 8 },
-  title: { fontFamily: ANTON, fontSize: 56, lineHeight: 56, color: Elite.cream, textAlign: 'center' },
+  title: { fontFamily: ANTON, fontSize: 56, lineHeight: 68, color: Elite.cream, textAlign: 'center' },
   hero: { padding: 18, gap: 6 },
-  heroOwner: { fontSize: 42, lineHeight: 46 },
+  heroOwner: { fontSize: 42, lineHeight: 52 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   award: { flexBasis: '47%', flexGrow: 1, padding: 14, gap: 6, borderRadius: 18, backgroundColor: Elite.card, borderWidth: 1, borderColor: Elite.line },
   awardGood: { borderColor: 'rgba(57,255,20,0.3)' },
-  owner: { fontFamily: ANTON, fontSize: 28, lineHeight: 32, color: Elite.cream },
+  owner: { fontFamily: ANTON, fontSize: 28, lineHeight: 35, color: Elite.cream },
 });

@@ -39,10 +39,20 @@ export function Kicker({ children, lit = false }: { children: ReactNode; lit?: b
   return <Text style={[styles.kicker, lit && { color: GREEN }]}>{children}</Text>;
 }
 
-export function Big({ children, size = 40, lit = false, style }: { children: ReactNode; size?: number; lit?: boolean; style?: StyleProp<ViewStyle> }) {
+// Display text's line height (2026-12-07, Niko's "RB" lost its top):
+// the classic looks' Anton runs taller than Owners Box's Big Shoulders,
+// so a line height at the font size clipped the tops of the letters.
+export const tall = (size: number) => Math.round(size * 1.22);
+
+/** A big display number. `fit` shrinks it to one line — only where the
+ *  box has a real width (inside a column), never as a row's sibling:
+ *  there it measured as nothing and the number vanished. */
+export function Big({ children, size = 40, lit = false, fit = false, style }: { children: ReactNode; size?: number; lit?: boolean; fit?: boolean; style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={style}>
-      <Text style={[styles.big, { fontSize: size, lineHeight: Math.round(size * 1.12) }, lit && styles.lit]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+    <View style={[styles.bigWrap, style]}>
+      <Text
+        style={[styles.big, { fontSize: size, lineHeight: tall(size) }, lit && styles.lit]}
+        {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : {})}>
         {children}
       </Text>
     </View>
@@ -157,11 +167,12 @@ export const kit = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)', paddingTop: 12 },
   name: { color: Elite.cream, fontSize: 14, fontWeight: '600' },
   nameLit: { color: GREEN },
-  posLabel: { fontFamily: ANTON, color: Elite.cream, fontSize: 20, lineHeight: 24 },
+  posLabel: { fontFamily: ANTON, color: Elite.cream, fontSize: 20, lineHeight: 25 },
 });
 
 const styles = StyleSheet.create({
   kicker: { fontFamily: Fonts.mono, fontSize: 11, letterSpacing: 1.6, textTransform: 'uppercase', color: Elite.soft },
+  bigWrap: { flexShrink: 0, maxWidth: '100%' },
   big: { fontFamily: ANTON, color: Elite.cream },
   lit: { color: GREEN, textShadowColor: 'rgba(57,255,20,0.45)', textShadowRadius: 18 },
   body: { color: 'rgba(245,244,236,0.82)', fontSize: 14, lineHeight: 20 },

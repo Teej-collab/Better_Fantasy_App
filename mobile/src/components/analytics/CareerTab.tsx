@@ -115,12 +115,12 @@ export function CareerTab({ myOwnerId }: { myOwnerId: number | null }) {
         <View style={kit.grid2}>
           <Sub lit>
             <Kicker lit>Owns</Kicker>
-            <Big size={24}>{m.owns?.name ?? 'Nobody'}</Big>
+            <Big size={24} fit>{m.owns?.name ?? 'Nobody'}</Big>
             <Mono>{m.owns ? record(m.owns) : '—'}</Mono>
           </Sub>
           <Sub>
             <Kicker>Owned by</Kicker>
-            <Big size={24}>{m.owned_by?.name ?? 'Nobody'}</Big>
+            <Big size={24} fit>{m.owned_by?.name ?? 'Nobody'}</Big>
             <Mono>{m.owned_by ? record(m.owned_by) : '—'}</Mono>
           </Sub>
         </View>
@@ -143,7 +143,7 @@ export function CareerTab({ myOwnerId }: { myOwnerId: number | null }) {
 const styles = StyleSheet.create({
   stack: { gap: 16 },
   title: { gap: 6 },
-  name: { fontFamily: ANTON, fontSize: 56, lineHeight: 60, color: Elite.cream },
+  name: { fontFamily: ANTON, fontSize: 56, lineHeight: 68, color: Elite.cream },
   card: { padding: 18, gap: 14 },
   carried: { fontFamily: ANTON, fontSize: 30, color: GREEN },
   season: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'transparent' },
