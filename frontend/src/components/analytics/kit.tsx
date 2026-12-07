@@ -8,7 +8,6 @@ import { ANTON, ELITE, EliteCard } from "@/components/elite/Elite";
 // kit.tsx). Green is the only light; below-average reads as dim white.
 
 export const GREEN = ELITE.green;
-export const DIM_BAR = "rgba(255,255,255,0.34)";
 
 export const fmt1 = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
@@ -102,7 +101,7 @@ export function Chip({ children, lit = false }: { children: ReactNode; lit?: boo
   );
 }
 
-/** A bar either side of a center line: right and green above zero, left and dim below. */
+/** A bar either side of a center line: right and green above zero, left and pink below (Broadcast). */
 export function Diverging({ value, max, height = 10 }: { value: number; max: number; height?: number }) {
   const w = `${(Math.min(Math.abs(value), max) / (max || 1)) * 50}%`;
   return (
@@ -110,7 +109,7 @@ export function Diverging({ value, max, height = 10 }: { value: number; max: num
       <div className="absolute top-[-4px] bottom-[-4px] left-1/2 w-px" style={{ background: "rgba(255,255,255,.3)" }} />
       <div
         className="absolute top-0 bottom-0 rounded-full"
-        style={value >= 0 ? { left: "50%", width: w, background: GREEN } : { right: "50%", width: w, background: DIM_BAR }}
+        style={value >= 0 ? { left: "50%", width: w, background: GREEN } : { right: "50%", width: w, background: SERIES.three }}
       />
     </div>
   );

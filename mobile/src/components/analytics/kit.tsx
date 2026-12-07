@@ -11,7 +11,6 @@ import { haptics } from '@/lib/haptics';
 // reads as dim white, never red.
 
 export const GREEN = Elite.green;
-export const DIM_BAR = 'rgba(255,255,255,0.34)';
 
 // Chart series colors (2026-12-07, "Broadcast" from the canvas's chart
 // color options): green leads (RB, the draft); cyan and pink are the
@@ -102,13 +101,13 @@ export function Chip({ children, lit = false }: { children: ReactNode; lit?: boo
 }
 
 /** A bar either side of a center line: right and green above zero, left
- *  and dim below. `max` is the largest absolute value on the chart. */
+ *  and pink below (Broadcast, 2026-12-07). `max` is the largest absolute value on the chart. */
 export function Diverging({ value, max, height = 10 }: { value: number; max: number; height?: number }) {
   const w = `${(Math.min(Math.abs(value), max) / (max || 1)) * 50}%` as DimensionValue;
   return (
     <View style={[styles.track, { height }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={styles.center} />
-      <View style={[styles.fill, { height, width: w, borderRadius: height / 2 }, value >= 0 ? { left: '50%', backgroundColor: GREEN } : { right: '50%', backgroundColor: DIM_BAR }]} />
+      <View style={[styles.fill, { height, width: w, borderRadius: height / 2 }, value >= 0 ? { left: '50%', backgroundColor: GREEN } : { right: '50%', backgroundColor: SERIES.three }]} />
     </View>
   );
 }
