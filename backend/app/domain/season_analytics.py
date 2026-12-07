@@ -41,6 +41,7 @@ import json
 from collections import Counter, defaultdict
 from statistics import mean, pstdev
 
+from app.domain import season_extras as extras
 from app.domain.best_ball import optimal_lineup
 from app.domain.league_format import get_league_format, lineups_are_automatic
 from app.domain.roster_source import uses_in_app_rosters
@@ -92,6 +93,16 @@ def _rank(values: dict[int, float], higher_is_better: bool = True) -> dict[int, 
     return {tid: ordered.index(v) + 1 for tid, v in values.items()}
 
 
+def group_lineups(rows: list[dict], scores: list[dict]) -> dict[tuple, list[dict]]:
+    """{(team_id, week): lineup rows} for the finished weeks, positions normalized."""
+    score_by = {(s["team_id"], s["week"]) for s in scores}
+    lineup_by: dict[tuple, list[dict]] = defaultdict(list)
+    for r in rows:
+        if (r["team_id"], r["week"]) in score_by:
+            lineup_by[(r["team_id"], r["week"])].append({**r, "position": _position(r["position"])})
+    return lineup_by
+
+
 def compute(
     rows: list[dict],
     scores: list[dict],
@@ -106,10 +117,7 @@ def compute(
     opponent). teams: team_id, team_name, owner_id."""
     weeks = sorted({s["week"] for s in scores})
     score_by = {(s["team_id"], s["week"]): s for s in scores}
-    lineup_by: dict[tuple, list[dict]] = defaultdict(list)
-    for r in rows:
-        if (r["team_id"], r["week"]) in score_by:
-            lineup_by[(r["team_id"], r["week"])].append({**r, "position": _position(r["position"])})
+    lineup_by = group_lineups(rows, scores)
 
     flex_slots = [s for s in STARTER_SLOTS if s in MULTI_POSITION_SLOTS and roster_slots.get(s)]
     team_ids = [t["team_id"] for t in teams]
@@ -346,9 +354,11 @@ async def _final_weeks_scores(conn, season: int, league_id: int) -> list[dict]:
     scores = []
     for m in rows:
         bye = m["home_team_id"] == m["away_team_id"]
-        scores.append({"team_id": m["home_team_id"], "week": m["week"], "score": m["home_score"], "opp_score": None if bye else m["away_score"]})
+        scores.append({"team_id": m["home_team_id"], "week": m["week"], "score": m["home_score"],
+                       "opp_score": None if bye else m["away_score"], "opp_team_id": None if bye else m["away_team_id"]})
         if not bye:
-            scores.append({"team_id": m["away_team_id"], "week": m["week"], "score": m["away_score"], "opp_score": m["home_score"]})
+            scores.append({"team_id": m["away_team_id"], "week": m["week"], "score": m["away_score"],
+                           "opp_score": m["home_score"], "opp_team_id": m["home_team_id"]})
     return scores
 
 
@@ -359,7 +369,8 @@ async def _lineup_rows(conn, season: int, league_id: int, source: str, weeks: li
         rows = await conn.fetch(
             """
             SELECT rh.team_id, rh.week, rh.sleeper_player_id AS player_key, p.full_name AS player_name,
-                   p.position, rh.lineup_slot, pws.fantasy_points AS points
+                   p.position, rh.lineup_slot, pws.fantasy_points AS points, rh.points_projected AS projected,
+                   p.pro_team, pws.raw_stats
             FROM roster_history rh
             JOIN teams_by_season t ON t.id = rh.team_id
             JOIN players p ON p.sleeper_player_id = rh.sleeper_player_id
@@ -375,18 +386,94 @@ async def _lineup_rows(conn, season: int, league_id: int, source: str, weeks: li
             """
             SELECT r.team_id, r.week,
                    COALESCE(p.sleeper_player_id, 'espn:' || r.espn_player_id::text, 'name:' || r.player_name) AS player_key,
-                   r.player_name, r.position, r.lineup_slot, r.points_scored AS points
+                   r.player_name, r.position, r.lineup_slot, r.points_scored AS points,
+                   r.points_projected AS projected, r.pro_team, st.raw_stats
             FROM rosters r
             JOIN teams_by_season t ON t.id = r.team_id
             LEFT JOIN LATERAL (
                 SELECT sleeper_player_id FROM players WHERE espn_player_id = r.espn_player_id
                 ORDER BY sleeper_player_id LIMIT 1
             ) p ON TRUE
+            LEFT JOIN LATERAL (
+                -- NFL stat lines are the same in every league; any league's copy will do.
+                SELECT raw_stats FROM player_week_stats
+                WHERE season = r.season AND week = r.week AND sleeper_player_id = p.sleeper_player_id LIMIT 1
+            ) st ON TRUE
             WHERE r.season = $1 AND t.league_id = $2 AND r.week = ANY($3::int[])
             """,
             season, league_id, weeks,
         )
     return [dict(r) for r in rows]
+
+
+async def _building_data(conn, season: int, league_id: int) -> tuple[list[dict], list[dict]]:
+    """(draft, moves) — imported history when the league has it for the
+    season, else this app's own draft_picks / roster_transactions /
+    trades. Same shape either way (see season_extras.team_building)."""
+    draft = [dict(r) for r in await conn.fetch(
+        """
+        SELECT team_id, player_key, player_name AS name, position, round, pick_number, is_keeper
+        FROM history_draft_picks WHERE league_id = $1 AND season = $2
+        """,
+        league_id, season,
+    )]
+    moves = [dict(r) for r in await conn.fetch(
+        """
+        SELECT team_id, week, kind, player_key, player_name AS name, position, bid, partner_team_id,
+               provider || ':' || source_id AS trade_key
+        FROM history_moves WHERE league_id = $1 AND season = $2
+        """,
+        league_id, season,
+    )]
+    if not draft:
+        draft = [dict(r) for r in await conn.fetch(
+            """
+            SELECT t.id AS team_id, dp.sleeper_player_id AS player_key, p.full_name AS name, p.position,
+                   dp.round, dp.pick_number, dp.is_keeper
+            FROM draft_picks dp
+            JOIN teams_by_season t ON t.owner_id = dp.owner_id AND t.season = dp.season AND t.league_id = dp.league_id
+            JOIN players p ON p.sleeper_player_id = dp.sleeper_player_id
+            WHERE dp.league_id = $1 AND dp.season = $2
+            """,
+            league_id, season,
+        )]
+    if not moves:
+        rows = await conn.fetch(
+            """
+            SELECT rt.team_id, rt.added_sleeper_player_id AS added, rt.dropped_sleeper_player_id AS dropped,
+                   a.full_name AS added_name, a.position AS added_pos, d.full_name AS dropped_name, d.position AS dropped_pos
+            FROM roster_transactions rt
+            LEFT JOIN players a ON a.sleeper_player_id = rt.added_sleeper_player_id
+            LEFT JOIN players d ON d.sleeper_player_id = rt.dropped_sleeper_player_id
+            WHERE rt.league_id = $1 AND rt.season = $2
+            """,
+            league_id, season,
+        )
+        for r in rows:
+            if r["added"]:
+                moves.append({"team_id": r["team_id"], "week": None, "kind": "add", "player_key": r["added"], "name": r["added_name"],
+                              "position": r["added_pos"], "bid": None, "partner_team_id": None, "trade_key": None})
+            if r["dropped"]:
+                moves.append({"team_id": r["team_id"], "week": None, "kind": "drop", "player_key": r["dropped"], "name": r["dropped_name"],
+                              "position": r["dropped_pos"], "bid": None, "partner_team_id": None, "trade_key": None})
+        for r in await conn.fetch(
+            """
+            SELECT ta.trade_id, ta.from_team_id, ta.to_team_id, ta.sleeper_player_id, p.full_name, p.position
+            FROM trades tr JOIN trade_assets ta ON ta.trade_id = tr.id
+            JOIN players p ON p.sleeper_player_id = ta.sleeper_player_id
+            WHERE tr.league_id = $1 AND tr.season = $2 AND tr.status = 'accepted' AND ta.sleeper_player_id IS NOT NULL
+            """,
+            league_id, season,
+        ):
+            base = {"week": None, "player_key": r["sleeper_player_id"], "name": r["full_name"], "position": r["position"],
+                    "bid": None, "trade_key": f"app:{r['trade_id']}"}
+            moves.append({**base, "team_id": r["to_team_id"], "kind": "trade_in", "partner_team_id": r["from_team_id"]})
+            moves.append({**base, "team_id": r["from_team_id"], "kind": "trade_out", "partner_team_id": r["to_team_id"]})
+    for d in draft:
+        d["position"] = _position(d["position"])
+    for m in moves:
+        m["position"] = _position(m["position"])
+    return draft, moves
 
 
 async def build_season_analytics(conn, season: int, league_id: int) -> dict:
@@ -405,5 +492,90 @@ async def build_season_analytics(conn, season: int, league_id: int) -> dict:
         roster_slots = infer_roster_slots(rows)
     automatic = lineups_are_automatic(await get_league_format(conn, league_id))
     result = compute(rows, scores, teams, roster_slots, lineups_automatic=automatic)
-    result.update({"season": season, "league_id": league_id, "source": source})
+
+    # Part two: season_extras.
+    lineup_by = group_lineups(rows, scores)
+    team_ids = [t["team_id"] for t in teams]
+    draft, moves = await _building_data(conn, season, league_id)
+    rules = {r["stat_category"]: float(r["points_per_unit"]) for r in await conn.fetch(
+        "SELECT stat_category, points_per_unit FROM league_scoring_rules WHERE league_id = $1 AND season = $2", league_id, season
+    )}
+    sched = extras.schedule_swap(scores, team_ids)
+    gut = {} if automatic else extras.gut_calls(lineup_by, roster_slots)
+    dead = extras.dead_starts(lineup_by)
+    close = extras.close_games(scores)
+    nfl = extras.nfl_exposure(lineup_by)
+    tds = extras.touchdown_share(lineup_by, rules)
+    built = extras.team_building(lineup_by, draft, moves, team_ids)
+    for t in result["teams"]:
+        tid = t["team_id"]
+        t["schedule"] = sched.get(tid)
+        t["gut"] = gut.get(tid)
+        t["dead_starts"] = dead.get(tid, {"count": 0, "points_lost": 0.0, "players": []}) if t["lineup"] else None
+        t["close_games"] = close.get(tid, {"wins": 0, "losses": 0})
+        t["nfl_teams"] = nfl.get(tid)
+        t["touchdowns"] = tds.get(tid)
+        t["dna"] = built["dna"].get(tid)
+        t["draft"] = built["draft"].get(tid)
+        t["waivers"] = built["waivers"].get(tid) if moves else None
+        t["trades"] = built["trades"].get(tid)
+    result["trades"] = built["ledger"]
+    result["highlights"] = extras.highlights(result)
+    total_weeks = await conn.fetchval(
+        """
+        SELECT count(DISTINCT m.week) FROM matchups m JOIN teams_by_season t ON t.id = m.home_team_id
+        WHERE m.season = $1 AND t.league_id = $2 AND NOT COALESCE(m.is_playoff, FALSE)
+        """,
+        season, league_id,
+    )
+    result.update({
+        "season": season, "league_id": league_id, "source": source,
+        "season_complete": bool(result["weeks"]) and len(result["weeks"]) >= (total_weeks or 0),
+    })
     return result
+
+
+async def build_career(conn, league_id: int) -> dict:
+    """Every season this league has scores for, per manager (owner):
+    seasons, career record and all-play, titles, lineup IQ, luck, what
+    usually carried them, and head-to-head against everyone."""
+    seasons = [r["season"] for r in await conn.fetch(
+        """
+        SELECT DISTINCT m.season FROM matchups m JOIN teams_by_season t ON t.id = m.home_team_id
+        WHERE t.league_id = $1 AND m.home_score IS NOT NULL ORDER BY 1
+        """,
+        league_id,
+    )]
+    results = [await build_season_analytics(conn, s, league_id) for s in seasons]
+    results = [r for r in results if r["weeks"]]
+    games = [dict(r) for r in await conn.fetch(
+        """
+        SELECT m.season, m.week, ha.owner_id AS a_owner, aw.owner_id AS b_owner, m.home_score AS a_score,
+               m.away_score AS b_score, COALESCE(m.is_playoff, FALSE) AS is_playoff
+        FROM matchups m
+        JOIN teams_by_season ha ON ha.id = m.home_team_id
+        JOIN teams_by_season aw ON aw.id = m.away_team_id
+        WHERE ha.league_id = $1 AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+        """,
+        league_id,
+    )]
+    champions = {r["season"]: r["owner_id"] for r in await conn.fetch(
+        "SELECT season, owner_id FROM season_champions WHERE league_id = $1", league_id
+    )}
+    finishes = {(r["season"], r["owner_id"]): r["final_rank"] for r in await conn.fetch(
+        """
+        SELECT fs.season, t.owner_id, fs.final_rank FROM final_standings fs
+        JOIN teams_by_season t ON t.id = fs.team_id WHERE fs.league_id = $1
+        """,
+        league_id,
+    )}
+    owners = {r["owner_id"]: r["display_name"] for r in await conn.fetch(
+        "SELECT DISTINCT o.owner_id, o.display_name FROM owners o JOIN teams_by_season t ON t.owner_id = o.owner_id WHERE t.league_id = $1",
+        league_id,
+    )}
+    managers = extras.career(results, games, champions, finishes)
+    for m in managers:
+        m["name"] = owners.get(m["owner_id"])
+        for v in m["head_to_head"]:
+            v["name"] = owners.get(v["owner_id"])
+    return {"league_id": league_id, "seasons": [r["season"] for r in results], "managers": managers}

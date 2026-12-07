@@ -67,6 +67,14 @@ async def season_analytics_view(
         return await season_analytics.build_season_analytics(conn, season, league_id)
 
 
+@router.get("/analytics/career")
+async def career_analytics_view(league_id: int = Depends(require_league_access), pool=Depends(get_pool)):
+    """Every manager across every season this league has: record,
+    titles, lineup IQ, luck, head-to-head — app/domain/season_extras.py."""
+    async with pool.acquire() as conn:
+        return await season_analytics.build_career(conn, league_id)
+
+
 @router.get("/seasons/{season}/draft-grades")
 async def season_draft_grades(
     season: int, league_id: int = Depends(require_league_access), pool=Depends(get_pool)
