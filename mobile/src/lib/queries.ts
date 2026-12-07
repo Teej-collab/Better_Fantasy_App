@@ -702,6 +702,16 @@ export function useOwnerDraftGrade(season: number | null, ownerId: number) {
   });
 }
 
+// Season analytics (2026-12-07): computed live server-side from every
+// finished week, so a few minutes stale is fine.
+export function useSeasonAnalytics(season: number | null) {
+  return useQuery({ queryKey: ['season-analytics', season], queryFn: () => api.seasonAnalytics(season!), enabled: season !== null, staleTime: 5 * 60_000 });
+}
+
+export function useCareerAnalytics(enabled = true) {
+  return useQuery({ queryKey: ['career-analytics'], queryFn: api.careerAnalytics, enabled, staleTime: 10 * 60_000 });
+}
+
 export function useSeasonDraftGrades(season: number) {
   return useQuery({ queryKey: ['draft-grades', season], queryFn: () => api.seasonDraftGrades(season) });
 }

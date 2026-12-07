@@ -986,6 +986,7 @@ const DISCOVER_DESCRIPTIONS: Partial<Record<DestinationKey, string>> = {
   rules: "Scoring, roster, and league settings",
   powerRankings: "Who's actually good this week, plus Luck and Strength of Schedule",
   history: "Awards, trading cards, and the lifetime Chug leaderboard",
+  analytics: "Who carried who, lineup IQ, luck, the draft and every career",
 };
 
 // Derived from LEAGUE_SUBNAV_ORDER (lib/navDestinations.ts) — the same

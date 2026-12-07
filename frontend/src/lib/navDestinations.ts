@@ -39,7 +39,8 @@ export type DestinationKey =
   | "awardsAllTime"
   | "history"
   | "trades"
-  | "activity";
+  | "activity"
+  | "analytics";
 
 export type Destination = {
   key: DestinationKey;
@@ -132,6 +133,8 @@ export const DESTINATIONS: Record<DestinationKey, Destination> = {
   // plain add/drop each already have their own color story elsewhere)
   // — this destination is the ledger, not a topic of its own.
   activity: { key: "activity", label: "Activity", color: "#64748b" },
+  // Season analytics (2026-12-07): every team's season, league-wide.
+  analytics: { key: "analytics", label: "Analytics", color: "#39ff14" },
 };
 
 // Static hrefs shared by every nav surface that needs one — the single
@@ -164,6 +167,7 @@ export const DESTINATION_HREF: Partial<Record<DestinationKey, string>> = {
   history: "/history",
   trades: "/trades",
   activity: "/activity",
+  analytics: "/analytics",
 };
 
 // The app's one accent color, everywhere something used to instead pick
@@ -254,6 +258,7 @@ export const LEAGUE_SUBNAV_ORDER: DestinationKey[] = [
   "rules",
   "history",
   "activity",
+  "analytics",
 ];
 
 // Primary/secondary split for LeagueSubNav.tsx's own two-tier layout —

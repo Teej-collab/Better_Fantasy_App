@@ -312,6 +312,7 @@ def compute(
         t.setdefault("ranks", {})
         t["team_name"] = names[tid]["team_name"]
         t["owner_id"] = names[tid]["owner_id"]
+        t["owner_name"] = names[tid].get("owner_name")
         result.append(t)
     result.sort(key=lambda t: t["ranks"].get("points_for", 99))
     return {
@@ -482,7 +483,11 @@ async def build_season_analytics(conn, season: int, league_id: int) -> dict:
     source = await lineup_source(conn, season, league_id)
     rows = await _lineup_rows(conn, season, league_id, source, weeks)
     teams = [dict(t) for t in await conn.fetch(
-        "SELECT id AS team_id, team_name, owner_id FROM teams_by_season WHERE season = $1 AND league_id = $2",
+        """
+        SELECT t.id AS team_id, t.team_name, t.owner_id, o.display_name AS owner_name
+        FROM teams_by_season t JOIN owners o ON o.owner_id = t.owner_id
+        WHERE t.season = $1 AND t.league_id = $2
+        """,
         season, league_id,
     )]
     raw = await conn.fetchval("SELECT roster_slots FROM draft_config WHERE season = $1 AND league_id = $2", season, league_id)

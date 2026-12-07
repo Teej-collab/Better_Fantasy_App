@@ -30,6 +30,7 @@ const COLORS = {
   rules: '#9aa3b2',
   history: '#f472b6',
   survivor: '#39ff14',
+  analytics: '#39ff14',
 };
 
 function describeMove(item: LeagueActivityItem): { title: string; detail: string } {
@@ -162,6 +163,14 @@ export function LeagueHub({ season, onOpen }: { season: number | null; onOpen: (
         title={survivorTitle ?? 'New: survivor pools'}
         detail="Pick one NFL team a week. Lose and you're out"
         onPress={() => router.push('/survivor' as Href)}
+      />
+      <HubCard
+        wide
+        label="Season Analytics"
+        color={COLORS.analytics}
+        title="Who carried who"
+        detail="Every team's season: positions, lineups, luck, draft and career"
+        onPress={() => router.push('/analytics' as Href)}
       />
       <HubCard label="Power" color={COLORS.power} title={nowRank ? `#${nowRank}` : null} detail={moved} onPress={() => onOpen('powerRankings')} />
       <HubCard label="Rivalries" color={COLORS.rivalries} title={rivalName} detail={series} onPress={() => onOpen('rivalries')} />

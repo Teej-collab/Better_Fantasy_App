@@ -1,6 +1,7 @@
 import { nflTeamColor } from "@/lib/nfl-teams";
 import type { LeagueFormat } from "@/lib/leagueFormat";
 import type { ScoringCatalog } from "@/lib/leaguesApi";
+import type { CareerAnalytics, SeasonAnalytics } from "@/lib/analyticsTypes";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -725,6 +726,15 @@ export type SeasonDraftResponse = {
   grades: DraftGrade[];
   narratives: Record<string, string | null>;
 };
+
+// Season analytics (2026-12-07): backend/app/domain/season_analytics.py.
+export function getSeasonAnalytics(season: number, sessionCookie: string | undefined) {
+  return getServerOrNull<SeasonAnalytics>(`/seasons/${season}/analytics`, sessionCookie);
+}
+
+export function getCareerAnalytics(sessionCookie: string | undefined) {
+  return getServerOrNull<CareerAnalytics>("/analytics/career", sessionCookie);
+}
 
 export function getSeasonDraft(season: number, sessionCookie: string | undefined) {
   return getServerOrNull<SeasonDraftResponse>(`/seasons/${season}/draft-grades`, sessionCookie);

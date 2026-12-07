@@ -1,6 +1,7 @@
 import { Alert } from 'react-native';
 
 import type * as A from '@/lib/adminTypes';
+import type { CareerAnalytics, SeasonAnalytics } from '@/lib/analyticsTypes';
 import type { PlayoffWorld } from '@/lib/bracketEngine';
 import type { PathsResponse } from '@/lib/pathGuide';
 import { initConnectivity, isNetworkFailure, reportReachable, reportUnreachable } from '@/lib/connectivity';
@@ -473,6 +474,8 @@ export const api = {
   seasonProfile: (ownerId: number, season: number) => request<SeasonProfile | null>(`/owners/${ownerId}/profile?season=${season}`),
   ownerDraftGrade: (season: number, ownerId: number) =>
     request<{ grade: DraftGrade | null; narrative: string | null }>(`/seasons/${season}/owners/${ownerId}/draft-grade`),
+  seasonAnalytics: (season: number) => request<SeasonAnalytics>(`/seasons/${season}/analytics`),
+  careerAnalytics: () => request<CareerAnalytics>('/analytics/career'),
   seasonDraftGrades: (season: number) =>
     request<{ picks: DraftPick[]; grades: DraftGrade[]; narratives: Record<string, string | null> }>(
       `/seasons/${season}/draft-grades`,
