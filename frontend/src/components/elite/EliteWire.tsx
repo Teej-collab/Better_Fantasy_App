@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { LeagueActivityItem, LeagueActivityRosterItem, LeagueActivityTradeItem } from "@/lib/api";
 import { relativeTime } from "@/lib/adminFormat";
-import { ELITE, EliteCard, eliteChipClass, HEX_CLIP, StatTile } from "@/components/elite/Elite";
+import { ELITE, EliteCard, eliteChipClass, HEX_CLIP, StatTile, tint } from "@/components/elite/Elite";
 
 // The Wire (elite pass, 2026-10-31): League Activity as a neon timeline
 // grouped by day, one owner's moves that day folded into one card, adds
@@ -131,7 +131,7 @@ function MovesCard({ items, mine }: { items: LeagueActivityRosterItem[]; mine: b
   const first = items[0];
   const tags = Array.from(new Set(items.map((i) => SOURCE_TAG[i.source]).filter(Boolean)));
   return (
-    <EliteCard className="flex flex-col gap-2 rounded-[18px] px-3.5 py-3" style={mine ? { borderColor: "rgba(255,122,26,.4)" } : undefined}>
+    <EliteCard className="flex flex-col gap-2 rounded-[18px] px-3.5 py-3" style={mine ? { borderColor: tint(ELITE.orange, 40) } : undefined}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0">
           <Link href={`/owners/${first.owner_id}`} className="font-bold hover:underline">
@@ -171,7 +171,7 @@ function TradeCard({ item, ownerByTeam }: { item: LeagueActivityTradeItem; owner
   return (
     <EliteCard
       className="flex flex-col gap-2 rounded-[18px] px-3.5 py-3"
-      style={{ borderColor: "rgba(255,122,26,.5)", background: "linear-gradient(180deg, rgba(255,122,26,.10), transparent 70%), #141a22" }}
+      style={{ borderColor: tint(ELITE.orange, 50), background: `linear-gradient(180deg, ${tint(ELITE.orange, 10)}, transparent 70%), ${ELITE.card}` }}
     >
       <div className="flex justify-between gap-2">
         <span className="text-[11px] font-extrabold tracking-[2px]" style={{ color: ELITE.peach }}>

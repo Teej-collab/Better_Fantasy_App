@@ -10,24 +10,37 @@ import { Anton, Satisfy } from "next/font/google";
 const anton = Anton({ weight: "400", subsets: ["latin"] });
 const satisfy = Satisfy({ weight: "400", subsets: ["latin"] });
 
-export const ANTON = anton.className;
-export const SATISFY = satisfy.className;
+// Stable class hooks beside next/font's generated ones, so the Owners
+// Box look (globals.css, [data-wl-theme="ownersbox"]) can swap the faces.
+export const ANTON = `${anton.className} elite-display`;
+export const SATISFY = `${satisfy.className} elite-script`;
 
+// CSS variables with the classic values as fallbacks (2026-12-09): every
+// look but Owners Box renders exactly as before, and Owners Box redefines
+// the variables (orange, the "yours" color, becomes white; the glass
+// darker). Never do string math on these (no `${ELITE.green}80`): use
+// color-mix() for an alpha.
 export const ELITE = {
-  green: "#39ff14",
-  mint: "#9dff86",
-  orange: "#ff7a1a",
-  peach: "#ffb27a",
-  cream: "#f5f4ec",
-  blue: "#7dd3fc",
-  card: "#141a22",
-  cell: "#10151c",
-  deep: "#07090c",
-  line: "rgba(255,255,255,0.07)",
-  soft: "rgba(245,244,236,0.65)",
-  faint: "rgba(245,244,236,0.5)",
-  grey: "rgba(245,244,236,0.4)",
+  green: "var(--elite-green, #39ff14)",
+  mint: "var(--elite-mint, #9dff86)",
+  orange: "var(--elite-orange, #ff7a1a)",
+  peach: "var(--elite-peach, #ffb27a)",
+  cream: "var(--elite-cream, #f5f4ec)",
+  blue: "var(--elite-blue, #7dd3fc)",
+  card: "var(--elite-card, #141a22)",
+  cell: "var(--elite-cell, #10151c)",
+  deep: "var(--elite-deep, #07090c)",
+  line: "var(--elite-line, rgba(255,255,255,0.07))",
+  soft: "var(--elite-soft, rgba(245,244,236,0.65))",
+  faint: "var(--elite-faint, rgba(245,244,236,0.5))",
+  grey: "var(--elite-grey, rgba(245,244,236,0.4))",
 } as const;
+
+/** A see-through version of a kit color (works on the CSS-variable
+ *  colors above, unlike hex alpha suffixes): `tint(ELITE.orange, 10)`. */
+export function tint(color: string, percent: number): string {
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+}
 
 export const HEX_CLIP = "polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)";
 
@@ -70,12 +83,12 @@ export function Hex({
   const h = size * 1.1547;
   return (
     <span
-      className={`relative inline-flex shrink-0 ${className}`}
-      style={{ filter: glow ? `drop-shadow(0 0 8px ${color}) drop-shadow(0 0 16px ${color}66)` : undefined, ...style }}
+      className={`elite-hex relative inline-flex shrink-0 ${glow ? "elite-hex--glow" : ""} ${color === ELITE.orange ? "elite-hex--mine" : ""} ${className}`}
+      style={{ filter: glow ? `drop-shadow(0 0 8px ${color}) drop-shadow(0 0 16px color-mix(in srgb, ${color} 40%, transparent))` : undefined, ...style }}
     >
-      <span className="flex items-center justify-center" style={{ width: size, height: h, clipPath: HEX_CLIP, background: color }}>
+      <span className="elite-hex-rim flex items-center justify-center" style={{ width: size, height: h, clipPath: HEX_CLIP, background: color }}>
         <span
-          className="flex flex-col items-center justify-center bg-cover bg-center leading-none"
+          className="elite-hex-fill flex flex-col items-center justify-center bg-cover bg-center leading-none"
           style={{
             width: size - rim * 2,
             height: h - rim * 2.3,
@@ -89,7 +102,7 @@ export function Hex({
       </span>
       {badge !== undefined && badge !== null && (
         <span
-          className={`${ANTON} absolute -bottom-1 left-1/2 min-w-[22px] -translate-x-1/2 rounded-lg border px-1.5 text-center text-[11px] leading-[15px]`}
+          className={`${ANTON} elite-hex-badge absolute -bottom-1 left-1/2 min-w-[22px] -translate-x-1/2 rounded-lg border px-1.5 text-center text-[11px] leading-[15px]`}
           style={{ background: ELITE.deep, borderColor: color, color: color === ELITE.grey ? ELITE.cream : color }}
         >
           {badge}
@@ -104,12 +117,12 @@ export function EliteTitle({ kicker, title, subtitle }: { kicker?: string | null
   return (
     <div className="flex flex-col items-center text-center">
       {kicker && (
-        <span className={`${SATISFY} text-2xl leading-none`} style={{ color: ELITE.peach, textShadow: "0 0 10px rgba(255,122,26,.7)" }}>
+        <span className={`${SATISFY} elite-kicker text-2xl leading-none`} style={{ color: ELITE.peach, textShadow: "0 0 10px rgba(255,122,26,.7)" }}>
           {kicker}
         </span>
       )}
       <h1
-        className={`${ANTON} text-4xl leading-tight tracking-wide uppercase sm:text-5xl`}
+        className={`${ANTON} elite-title text-4xl leading-tight tracking-wide uppercase sm:text-5xl`}
         style={{ color: ELITE.green, textShadow: "0 0 8px rgba(57,255,20,.8), 0 0 22px rgba(57,255,20,.4)" }}
       >
         {title}
@@ -153,7 +166,7 @@ export function EliteCard({
   children: ReactNode;
 }) {
   return (
-    <div className={`rounded-[22px] text-[#f5f4ec] ${className}`} style={{ ...TONES[tone], ...style }}>
+    <div className={`elite-card elite-card--${tone} rounded-[22px] text-[#f5f4ec] ${className}`} style={{ ...TONES[tone], ...style }}>
       {children}
     </div>
   );
@@ -163,7 +176,7 @@ export function EliteCard({
 export function StatTile({ value, caption, color = ELITE.cream, borderColor }: { value: string; caption: string; color?: string; borderColor?: string }) {
   return (
     <div
-      className="flex min-w-0 flex-1 flex-col items-center rounded-[14px] px-1 py-2.5 text-center"
+      className="elite-stat flex min-w-0 flex-1 flex-col items-center rounded-[14px] px-1 py-2.5 text-center"
       style={{ background: ELITE.card, border: `1px solid ${borderColor ?? ELITE.line}` }}
     >
       <span className={`${ANTON} max-w-full truncate text-[22px] leading-tight`} style={{ color }}>
@@ -176,9 +189,9 @@ export function StatTile({ value, caption, color = ELITE.cream, borderColor }: {
   );
 }
 
-const CHIP = "flex min-h-9 items-center rounded-xl border px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors";
+const CHIP = "elite-chip flex min-h-9 items-center rounded-xl border px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors";
 const CHIP_OFF = `${CHIP} border-[rgba(57,255,20,.28)] bg-[#10151c] text-[#f5f4ec]/80 hover:border-[rgba(57,255,20,.6)]`;
-const CHIP_ON = `${CHIP} border-[#39ff14] bg-[#39ff14] text-[#06110a] shadow-[0_0_14px_rgba(57,255,20,.5)]`;
+const CHIP_ON = `${CHIP} elite-chip--on border-[#39ff14] bg-[#39ff14] text-[#06110a] shadow-[0_0_14px_rgba(57,255,20,.5)]`;
 
 /** The season chips (SeasonTabs' props), newest first, green when picked. */
 export function EliteSeasonChips({
@@ -221,9 +234,9 @@ export function eliteChipClass(on: boolean): string {
 }
 
 const SEG = "flex min-h-10 flex-1 items-center justify-center rounded-xl px-2 text-[13px] font-bold transition-colors";
-export const SEG_WRAP = "flex gap-1 rounded-2xl border border-white/[0.07] bg-[#141a22] p-1";
+export const SEG_WRAP = "elite-seg flex gap-1 rounded-2xl border border-white/[0.07] bg-[#141a22] p-1";
 export const SEG_OFF = `${SEG} text-[#f5f4ec]/65 hover:text-[#f5f4ec]`;
-export const SEG_ON = `${SEG} border border-[rgba(57,255,20,.6)] bg-[#0f1a12] text-[#39ff14] shadow-[0_0_12px_rgba(57,255,20,.25)]`;
+export const SEG_ON = `${SEG} elite-seg--on border border-[rgba(57,255,20,.6)] bg-[#0f1a12] text-[#39ff14] shadow-[0_0_12px_rgba(57,255,20,.25)]`;
 
 /** The segmented control as links (URL-driven views). */
 export function EliteSegLinks<T extends string>({ tabs, active }: { tabs: { key: T; label: string; href: string }[]; active: T }) {
@@ -410,7 +423,7 @@ export function WeekPlate({
     <div className="flex items-center justify-center gap-4">
       {arrow("‹", onPrev, prevDisabled)}
       <EliteCard tone="deep" className="rounded-[14px] px-5 py-2 text-center">
-        <div className={`${ANTON} text-[26px] leading-tight tracking-[3px]`} style={{ color: ELITE.peach, textShadow: "0 0 10px rgba(255,122,26,.8)" }}>
+        <div className={`${ANTON} text-[26px] leading-tight tracking-[3px]`} style={{ color: ELITE.peach, textShadow: `0 0 10px ${tint(ELITE.orange, 80)}` }}>
           {label}
         </div>
         {status && (

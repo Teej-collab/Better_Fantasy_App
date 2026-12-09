@@ -27,7 +27,7 @@ export function LeagueFrame({ hub, activeLeagueName, children }: { hub: LeagueHu
   const active = sectionForPath(pathname);
   return (
     <InFrame.Provider value={true}>
-      <div className="lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10">
+      <div className="league-frame lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10">
         <aside className="hidden lg:block" aria-label="League sections">
           <nav className="sticky top-24 flex flex-col gap-1">
             {activeLeagueName && (

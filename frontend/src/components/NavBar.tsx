@@ -165,7 +165,7 @@ export async function NavBar() {
             area alone (env(safe-area-inset-top)) reaches exactly the
             bottom edge of the status bar, no gap at all, which reads as
             cramped/glued-to-the-status-bar rather than a proper header. */}
-        <nav className="safe-px mx-auto flex max-w-5xl items-center justify-between gap-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3">
+        <nav className="site-nav-inner safe-px mx-auto flex max-w-5xl items-center justify-between gap-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3">
           <div className="flex min-w-0 items-center gap-1">
             <BrandMark href="/" />
             <span className="mx-2 hidden h-5 w-px bg-black/10 sm:block dark:bg-white/10" aria-hidden />

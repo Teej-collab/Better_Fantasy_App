@@ -108,6 +108,195 @@
   --wl-accent-dim: #5f8a17;
 }
 
+/* The League pages are wider on a laptop (PageShell, for the rail), so
+   the header lines up with them there (2026-12-09). */
+@media (min-width: 1024px) {
+  body:has(.league-frame) .site-nav-inner {
+    max-width: 80rem;
+  }
+}
+
+/* Owners Box (2026-12-09) — the app's seventh Look on the web (the app's
+   components/ob kit; mockup canvas "Owners Box Web League"). Opt-in per
+   owner, the same owner_preferences.theme the app saves, so picking it
+   in either place lights both. Night ground, white type, green only as
+   light; white (not orange) marks what's yours; Big Shoulders for titles
+   and numbers, Geist for the rest, Geist Mono for labels; round photos
+   instead of hex cells. Restyles through the elite kit's CSS variables
+   and class hooks (components/elite/Elite.tsx), so no page needs its own
+   Owners Box branch. */
+.ob-only {
+  display: none !important;
+}
+[data-wl-theme="ownersbox"] .ob-only {
+  display: block !important;
+}
+[data-wl-theme="ownersbox"] .ob-hide {
+  display: none !important;
+}
+[data-wl-theme="ownersbox"] {
+  --background: #0b0d10;
+  --foreground: #f2f3ee;
+  --wl-bg: #0b0d10;
+  --wl-surface: #121519;
+  --wl-border: #1e2228;
+  --wl-accent: #39ff14;
+  --wl-accent-dim: #1f890b;
+  --wl-text: #f2f3ee;
+  --wl-text-secondary: #8a929d;
+  --user-accent: #39ff14;
+  --elite-orange: #f2f3ee;
+  --elite-peach: #c8ccd2;
+  --elite-cream: #f2f3ee;
+  --elite-card: rgba(18, 21, 25, 0.92);
+  --elite-cell: #171a1f;
+  --elite-deep: #0b0d10;
+  --elite-line: rgba(255, 255, 255, 0.07);
+  --elite-soft: #a3abb4;
+  --elite-faint: #8a929d;
+  --elite-grey: rgba(242, 243, 238, 0.35);
+}
+[data-wl-theme="ownersbox"] body {
+  font-family: var(--font-ob-body), system-ui, -apple-system, sans-serif;
+  background:
+    radial-gradient(ellipse 70% 520px at 50% -140px, rgba(57, 255, 20, 0.1), rgba(57, 255, 20, 0) 70%),
+    #0b0d10;
+}
+[data-wl-theme="ownersbox"] .hc-bg,
+[data-wl-theme="ownersbox"] .cosmic-ambient,
+[data-wl-theme="ownersbox"] .home-ambient {
+  display: none;
+}
+/* Type: Big Shoulders for every Anton title and number, mono labels for
+   the script kickers. */
+[data-wl-theme="ownersbox"] .elite-display,
+[data-wl-theme="ownersbox"] .font-display {
+  font-family: var(--font-ob-display), "Arial Narrow", sans-serif !important;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+[data-wl-theme="ownersbox"] .elite-title {
+  color: #f2f3ee !important;
+  text-shadow: none !important;
+  font-weight: 900;
+}
+[data-wl-theme="ownersbox"] .elite-kicker,
+[data-wl-theme="ownersbox"] .elite-script {
+  font-family: var(--font-geist-mono), ui-monospace, monospace !important;
+  font-size: 11px !important;
+  line-height: 1.6 !important;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8a929d !important;
+  text-shadow: none !important;
+}
+/* Glass: smoked panes; only the lit (green) one glows; the orange hero
+   becomes the white-edged "yours" pane. */
+[data-wl-theme="ownersbox"] .elite-card--green {
+  border-color: rgba(57, 255, 20, 0.5) !important;
+  box-shadow: 0 40px 90px -50px rgba(57, 255, 20, 0.55) !important;
+}
+[data-wl-theme="ownersbox"] .elite-card--orange {
+  background: rgba(18, 21, 25, 0.92) !important;
+  border: 1px solid rgba(242, 243, 238, 0.55) !important;
+  box-shadow: none !important;
+}
+[data-wl-theme="ownersbox"] .elite-card--deep {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+[data-wl-theme="ownersbox"] .neon-panel {
+  background: rgba(18, 21, 25, 0.92);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+/* Round photos instead of hex cells (the user preferred these to the
+   open box in the app, 2026-11-17). */
+[data-wl-theme="ownersbox"] .elite-hex--glow {
+  filter: none !important;
+}
+[data-wl-theme="ownersbox"] .elite-hex-rim,
+[data-wl-theme="ownersbox"] .elite-hex-fill {
+  clip-path: none !important;
+  border-radius: 9999px;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+[data-wl-theme="ownersbox"] .elite-hex-rim {
+  padding: 1px;
+}
+[data-wl-theme="ownersbox"] .elite-hex-fill {
+  width: 100% !important;
+}
+/* Yours is solid white (the app's Owners Box "yours" cell). */
+[data-wl-theme="ownersbox"] .elite-hex--mine .elite-hex-fill {
+  background-color: #f2f3ee !important;
+}
+[data-wl-theme="ownersbox"] .elite-hex--mine .elite-hex-fill * {
+  color: #0b0d10 !important;
+}
+[data-wl-theme="ownersbox"] .elite-hex-badge {
+  border-radius: 9999px;
+  background: #0b0d10 !important;
+}
+/* Chips and tabs: white when picked, quiet when not. */
+[data-wl-theme="ownersbox"] .elite-chip {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  border-radius: 9999px;
+  color: rgba(242, 243, 238, 0.8) !important;
+}
+[data-wl-theme="ownersbox"] .elite-chip--on {
+  background: #f2f3ee !important;
+  border-color: #f2f3ee !important;
+  color: #0b0d10 !important;
+  box-shadow: none !important;
+}
+[data-wl-theme="ownersbox"] .elite-seg {
+  background: #14171b !important;
+  border-radius: 9999px;
+}
+[data-wl-theme="ownersbox"] .elite-seg > * {
+  border-radius: 9999px;
+}
+[data-wl-theme="ownersbox"] .elite-seg--on {
+  background: #f2f3ee !important;
+  border-color: #f2f3ee !important;
+  color: #0b0d10 !important;
+  box-shadow: none !important;
+}
+[data-wl-theme="ownersbox"] .elite-stat {
+  background: #15181d !important;
+}
+/* Nav: the current tab is a white pill in the header and plain white in
+   the bottom bar (green stays for light, not selection). */
+[data-wl-theme="ownersbox"] #site-nav .neon-navlink[aria-current="page"] {
+  color: #0b0d10;
+  background-color: #f2f3ee;
+}
+[data-wl-theme="ownersbox"] #app-bottom-nav {
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  padding-bottom: 0;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: rgba(22, 25, 30, 0.96);
+  overflow: hidden;
+}
+[data-wl-theme="ownersbox"] #app-bottom-nav .neon-navlink {
+  background-color: transparent;
+  color: #8a929d;
+}
+[data-wl-theme="ownersbox"] #app-bottom-nav .neon-navlink[aria-current="page"] {
+  color: #f2f3ee;
+  background-color: transparent;
+}
+/* The header: night glass under the wordmark. */
+[data-wl-theme="ownersbox"] #site-nav {
+  background: rgba(11, 13, 16, 0.92);
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
 /* Settings > Labs > Design Direction — two full opt-in palette +
    typography swaps, independent of [data-wl-theme] above (an owner
    picks a Direction OR Calm/Cosmic, not both — AppearanceSection.tsx

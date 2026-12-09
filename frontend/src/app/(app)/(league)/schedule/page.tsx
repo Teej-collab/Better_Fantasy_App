@@ -20,7 +20,7 @@ import { WeekScoreboardList } from "@/components/matchups/WeekScoreboardList";
 import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
 import { NeedsLeagueCard } from "@/components/NeedsLeagueCard";
 import { SignInCard } from "@/components/SignInCard";
-import { ANTON, ELITE, EliteCard, EliteSeasonChips, EliteSegLinks, EliteTitle, Hex, StatTile, initials } from "@/components/elite/Elite";
+import { ANTON, ELITE, EliteCard, EliteSeasonChips, EliteSegLinks, EliteTitle, Hex, StatTile, initials, tint } from "@/components/elite/Elite";
 import { WeekStrip } from "@/components/elite/WeekStrip";
 
 export const metadata: Metadata = { title: "Schedule — The Weekend" };
@@ -182,7 +182,7 @@ function ByWeek({
               className="relative flex h-[58px] w-14 shrink-0 flex-col items-center justify-center rounded-[14px] border transition-colors"
               style={{
                 background: on ? ELITE.green : ELITE.cell,
-                borderColor: on || w.status === "live" ? ELITE.green : w.is_playoff ? "rgba(255,122,26,0.5)" : "rgba(57,255,20,0.22)",
+                borderColor: on || w.status === "live" ? ELITE.green : w.is_playoff ? tint(ELITE.orange, 50) : "rgba(57,255,20,0.22)",
                 boxShadow: on ? "0 0 14px rgba(57,255,20,.5)" : undefined,
               }}
             >
@@ -273,7 +273,7 @@ function GameCard({
             {matchup.headline && (
               <span
                 className="rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tracking-[1.2px]"
-                style={{ color: ELITE.orange, borderColor: "rgba(255,122,26,0.5)" }}
+                style={{ color: ELITE.orange, borderColor: tint(ELITE.orange, 50) }}
               >
                 {matchup.headline.toUpperCase()}
               </span>

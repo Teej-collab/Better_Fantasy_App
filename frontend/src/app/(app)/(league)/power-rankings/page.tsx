@@ -20,7 +20,7 @@ import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
 import { NeedsLeagueCard } from "@/components/NeedsLeagueCard";
 import { SignInCard } from "@/components/SignInCard";
 import { ShareButton } from "@/components/share/ShareButton";
-import { ANTON, ELITE, EliteCard, EliteSeasonChips, EliteSegLinks, EliteTitle, Hex, PodiumBoard, StatTile } from "@/components/elite/Elite";
+import { ANTON, ELITE, EliteCard, EliteSeasonChips, EliteSegLinks, EliteTitle, Hex, PodiumBoard, StatTile, tint } from "@/components/elite/Elite";
 import { EliteClimb } from "@/components/elite/EliteClimb";
 import { TeamsHive } from "@/components/league/TeamsHive";
 
@@ -229,7 +229,7 @@ async function WeekView({
                 key={r.team_id}
                 href={`/teams/${r.team_id}`}
                 className="flex items-center gap-3 border-t border-white/[0.06] px-3.5 py-3 transition-colors first:border-t-0 hover:bg-white/[0.03]"
-                style={mine ? { background: "rgba(255,122,26,.10)" } : undefined}
+                style={mine ? { background: tint(ELITE.orange, 10) } : undefined}
               >
                 <Hex size={44} color={color} rim={2} image={photoByOwner.get(r.owner_id)} badge={photoByOwner.has(r.owner_id) ? r.power_rank : null}>
                   <span className={`${ANTON} text-xl`} style={{ color: color === ELITE.grey ? ELITE.cream : color }}>

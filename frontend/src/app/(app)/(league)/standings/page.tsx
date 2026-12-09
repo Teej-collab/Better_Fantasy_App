@@ -25,7 +25,7 @@ import { ShareButton } from "@/components/share/ShareButton";
 import { StandingsViewTabs } from "@/components/standings/StandingsViewTabs";
 import { TeamRankBadge } from "@/components/TeamRankBadge";
 import { MovementBadge } from "@/components/MovementBadge";
-import { ANTON, CutLine, ELITE, EliteCard, EliteSeasonChips, EliteTitle, Hex, StatTile } from "@/components/elite/Elite";
+import { ANTON, CutLine, ELITE, EliteCard, EliteSeasonChips, EliteTitle, Hex, StatTile, tint } from "@/components/elite/Elite";
 
 export const metadata: Metadata = { title: "Standings — The Weekend" };
 
@@ -239,7 +239,7 @@ function StandingsListRow({
       : zone === "playoffs"
         ? ELITE.green
         : zone === "toilet"
-          ? "rgba(255,122,26,.7)"
+          ? tint(ELITE.orange, 70)
           : ELITE.grey;
   const pctColor = playoffPct === undefined ? ELITE.cream : playoffPct >= 75 ? ELITE.green : playoffPct <= 10 ? ELITE.peach : ELITE.cream;
   const meterColor = zone === "playoffs" ? ELITE.green : zone === "toilet" ? ELITE.orange : "rgba(245,244,236,.6)";
@@ -248,13 +248,13 @@ function StandingsListRow({
       className="flex items-center gap-3 border-t border-white/[0.06] px-3 py-3 first:border-t-0"
       style={{
         background: mine
-          ? "rgba(255,122,26,.10)"
+          ? tint(ELITE.orange, 10)
           : isChampion
             ? "rgba(251,191,36,.1)"
             : isLastPlace
               ? "rgba(139,90,43,.12)"
               : zone === "toilet"
-                ? "rgba(255,122,26,.05)"
+                ? tint(ELITE.orange, 5)
                 : undefined,
       }}
     >

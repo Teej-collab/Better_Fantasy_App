@@ -4,7 +4,7 @@ import { ShareButton } from "@/components/share/ShareButton";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getChugVideoUrl, type ChugFeedEntry } from "@/lib/api";
-import { ANTON, ELITE, EliteCard, EliteLabel, Hex, SATISFY } from "@/components/elite/Elite";
+import { ANTON, ELITE, EliteCard, EliteLabel, Hex, SATISFY, tint } from "@/components/elite/Elite";
 import { ReadMore } from "@/components/elite/ReadMore";
 import { ChugCheers } from "@/components/ChugCheers";
 import { ChugRecordReview } from "@/components/ChugRecordReview";
@@ -59,7 +59,7 @@ export function ChugOwe({ deadline, isPast, mine }: { deadline: string | null; i
         {owes && left !== null && (
           <span
             className={`${ANTON} text-3xl tracking-[2px] tabular-nums`}
-            style={{ color: ELITE.peach, textShadow: "0 0 10px rgba(255,122,26,.8)" }}
+            style={{ color: ELITE.peach, textShadow: `0 0 10px ${tint(ELITE.orange, 80)}` }}
             aria-label={`${dd} days ${hh} hours ${mm} minutes until it doubles`}
           >
             {dd > 0 ? `${pad(dd)} : ` : ""}

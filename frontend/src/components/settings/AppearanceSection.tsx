@@ -22,6 +22,9 @@ const LOOKS: { key: OwnerPreferences["theme"]; name: string; blurb: string; surf
   { key: "graphite", name: "Graphite", blurb: "True black and silver", surface: "#121214", bg: "#000000", accent: "#f2f2f7" },
   { key: "ember", name: "Ember", blurb: "Warm charcoal, orange accent", surface: "#1a110c", bg: "#110a07", accent: "#ff7a2f" },
   { key: "gridiron", name: "Gridiron", blurb: "Field green, lime accent", surface: "#0c1a12", bg: "#06100a", accent: "#b4f03a" },
+  // The app's Owners Box look on the web (2026-12-09): opt-in, the same
+  // saved preference as the app's Settings > Look.
+  { key: "ownersbox", name: "Owners Box", blurb: "Night glass, white type, green as light", surface: "#121519", bg: "#0b0d10", accent: "#39ff14" },
 ];
 
 const NEON_LEVELS: { key: OwnerPreferences["neon_intensity"]; label: string }[] = [

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import {
   Bebas_Neue,
+  Big_Shoulders,
+  Geist,
   Geist_Mono,
   IBM_Plex_Sans,
   JetBrains_Mono,
@@ -13,6 +15,7 @@ import "./globals.css";
 import { AboutYouGate } from "@/components/AboutYou";
 import { AudioWarmup } from "@/components/AudioWarmup";
 import { CinematicHoneycombBackground } from "@/components/CinematicHoneycombBackground";
+import { LookSync } from "@/components/LookSync";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { PageViewTracker } from "@/components/PageViewTracker";
 import { CrashReporter } from "@/components/CrashReporter";
@@ -46,6 +49,20 @@ const oswald = Oswald({
 // Kept from before — still used for the handful of tabular-number
 // score displays that reach for `font-mono` (MatchupCard.tsx and
 // friends); unrelated to the body/display swap above.
+// The Owners Box look (2026-12-09, the app's components/ob kit): Big
+// Shoulders Display for titles and numbers, Geist for everything else.
+// Only [data-wl-theme="ownersbox"] (globals.css) reads these.
+const bigShoulders = Big_Shoulders({
+  variable: "--font-ob-display",
+  subsets: ["latin"],
+  weight: ["700", "800", "900"],
+});
+const geist = Geist({
+  variable: "--font-ob-body",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -193,7 +210,7 @@ const APPEARANCE_SCRIPT = `
       document.documentElement.style.setProperty("--honeycomb-color", hc[1]);
     }
     var t = document.cookie.match(/(?:^|; )wl_theme=([^;]+)/);
-    var looks = ["cosmic", "midnight", "graphite", "ember", "gridiron"];
+    var looks = ["cosmic", "midnight", "graphite", "ember", "gridiron", "ownersbox"];
     document.documentElement.setAttribute("data-wl-theme", t && looks.indexOf(t[1]) >= 0 ? t[1] : "calm");
     // The hamburger-nav layout is everyone's now (2026-10-20); the
     // design directions are gone. data-wl-layout lets CSS that needs to
@@ -207,7 +224,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${ibmPlexSans.variable} ${oswald.variable} ${geistMono.variable} ${bebasNeue.variable} ${sourceSans3.variable} ${jetbrainsMono.variable} ${spaceGrotesk.variable} ${spaceMono.variable} h-full antialiased dark`}
+      className={`${ibmPlexSans.variable} ${oswald.variable} ${geistMono.variable} ${bigShoulders.variable} ${geist.variable} ${bebasNeue.variable} ${sourceSans3.variable} ${jetbrainsMono.variable} ${spaceGrotesk.variable} ${spaceMono.variable} h-full antialiased dark`}
       // APPEARANCE_SCRIPT below sets data-neon, data-wl-theme, and
       // (sometimes) motion-reduced/--user-accent on this element before
       // React hydrates, on purpose (that's what avoids a flash of the
@@ -232,6 +249,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             affects layout, just what's painted behind it. */}
         <CinematicHoneycombBackground />
         <div className="cosmic-ambient" aria-hidden />
+        <LookSync />
         <OfflineBanner />
         <PageViewTracker />
         <CrashReporter />

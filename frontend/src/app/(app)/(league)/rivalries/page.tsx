@@ -5,7 +5,7 @@ import { awardsHrefFor, getActiveLeagueName, getMe, listOwners, listRivalries, l
 import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
 import { NeedsLeagueCard } from "@/components/NeedsLeagueCard";
 import { SignInCard } from "@/components/SignInCard";
-import { ANTON, ELITE, EliteCard, EliteTitle, Hex, initials, SATISFY } from "@/components/elite/Elite";
+import { ANTON, ELITE, EliteCard, EliteTitle, Hex, initials, SATISFY, tint } from "@/components/elite/Elite";
 import { ReadMore } from "@/components/elite/ReadMore";
 import type { Rivalry } from "@/lib/api";
 
@@ -128,7 +128,7 @@ function RivalryCard({
         <div className="flex flex-col items-center">
           <span
             className={`${ANTON} leading-none tracking-wider ${main ? "text-5xl" : "text-4xl"}`}
-            style={main ? { color: ELITE.peach, textShadow: "0 0 12px rgba(255,122,26,.7)" } : undefined}
+            style={main ? { color: ELITE.peach, textShadow: `0 0 12px ${tint(ELITE.orange, 70)}` } : undefined}
           >
             {r.all_time_wins_a}–{r.all_time_wins_b}
           </span>
