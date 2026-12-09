@@ -356,6 +356,58 @@ async def _create_matchup_weeks(
         )
 
 
+async def generate_bracket_if_due(conn, season: int, finished_week: int, league_id: int) -> list[dict] | None:
+    """Seeds the bracket by itself once the regular season is over
+    (2026-12-09: nobody ran the manual trigger after week 13, so week
+    14 showed ESPN's shadow pairings instead). Called at the week flip
+    (Tuesday 2 PM Central, after stat corrections) for the week that
+    just finished. Returns the new bracket, or None when it isn't this
+    league's moment: a bracket already exists, the league mirrors ESPN
+    or Sleeper (their playoffs come from there), it's a guillotine, it
+    has no playoff team count, or regular-season weeks remain.
+    Schedules are always written whole (app/domain/schedule.py), so the
+    last non-playoff week is the end of the regular season."""
+    from app.domain.league_mode import mirror_platform
+
+    if await conn.fetchval(
+        "SELECT 1 FROM playoff_bracket_matchups WHERE season = $1 AND league_id = $2 LIMIT 1", season, league_id,
+    ):
+        return None
+    if await mirror_platform(conn, league_id):
+        return None
+    if (await get_league_format(conn, league_id))["league_type"] == "guillotine":
+        return None
+    last_regular_week = await conn.fetchval(
+        "SELECT MAX(week) FROM matchups WHERE season = $1 AND league_id = $2 AND is_playoff = FALSE",
+        season, league_id,
+    )
+    if last_regular_week is None or finished_week < last_regular_week:
+        return None
+    settings = await get_playoff_settings(conn, season, league_id)
+    if not _supported_count(settings["playoff_team_count"]):
+        return None
+    start_week = settings["start_week"] or last_regular_week + 1
+    if finished_week < start_week - 1:
+        return None
+    async with conn.transaction():
+        # Playoff-week games not tied to a bracket node can only be a
+        # provider's leftovers (what week 14 of 2026 had); the bracket
+        # writes the real ones.
+        stray = [
+            r["id"] for r in await conn.fetch(
+                """
+                SELECT id FROM matchups
+                WHERE season = $1 AND league_id = $2 AND week >= $3 AND is_playoff AND playoff_bracket_matchup_id IS NULL
+                """,
+                season, league_id, start_week,
+            )
+        ]
+        if stray:
+            await conn.execute("DELETE FROM matchup_narratives WHERE matchup_id = ANY($1::int[])", stray)
+            await conn.execute("DELETE FROM matchups WHERE id = ANY($1::int[])", stray)
+        return await generate_playoff_bracket(conn, season, league_id)
+
+
 async def resolve_ready_playoff_matchups(conn, season: int, league_id: int = DEFAULT_LEAGUE_ID) -> list[dict]:
     """Decides every game whose weeks are all scored, then fills each
     game fed by its winner or loser (bracket_spec's sources), writing

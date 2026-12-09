@@ -22,6 +22,7 @@ import {
   WeekEndedCard,
 } from '@/components/living/LivingCards';
 import { HeadStartCard, LineupFixCard, OpponentIntelCard, StartSitCard, WeatherCard } from '@/components/living/LineupTools';
+import { PlayoffBracketCard } from '@/components/living/PlayoffBracketCard';
 import { WeekendBetsCard } from '@/components/living/WeekendBetsCard';
 import {
   GameWindowsCard,
@@ -582,6 +583,7 @@ export function LivingHome() {
           <Text style={styles.muted}>No matchup this week.</Text>
         </Panel>
       )}
+      <PlayoffBracketCard season={season} ownerId={me?.owner_id ?? null} />
       {recapCountdown}
       {recapFirst && recapCard}
       {body}

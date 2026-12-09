@@ -430,3 +430,41 @@ def test_bracket_spec_bye_league_gets_consolation_and_toilet_bowl():
     # Both end the week of the final.
     assert games["C2"]["round"] == games["T2"]["round"] == games["F"]["round"]
 
+
+
+async def test_generate_bracket_if_due_waits_for_the_last_regular_season_week(pool):
+    await _four_team_bracket_fixture(pool)
+    await _set_playoff_settings(pool, playoff_team_count=4)
+
+    async with pool.acquire() as conn:
+        assert await playoffs.generate_bracket_if_due(conn, TEST_SEASON, 1, DEFAULT_LEAGUE_ID) is None
+        assert await conn.fetchval("SELECT COUNT(*) FROM playoff_bracket_matchups WHERE season = $1", TEST_SEASON) == 0
+
+
+async def test_generate_bracket_if_due_seeds_once_and_replaces_provider_leftovers(pool):
+    # 2026-12-09: ESPN's shadow pairings (1 vs 2 here) sat in week 3
+    # because nobody ran the manual trigger.
+    team_1, team_2, team_3, team_4 = await _four_team_bracket_fixture(pool)
+    await _set_playoff_settings(pool, playoff_team_count=4)
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "INSERT INTO matchups (season, week, home_team_id, away_team_id, home_score, away_score, is_playoff) "
+            "VALUES ($1, 3, $2, $3, 0, 0, TRUE)",
+            TEST_SEASON, team_1, team_2,
+        )
+        nodes = await playoffs.generate_bracket_if_due(conn, TEST_SEASON, 2, DEFAULT_LEAGUE_ID)
+        assert nodes
+        week_3 = await conn.fetch(
+            "SELECT home_team_id, away_team_id, playoff_bracket_matchup_id FROM matchups WHERE season = $1 AND week = 3 ORDER BY id",
+            TEST_SEASON,
+        )
+        assert [(r["home_team_id"], r["away_team_id"]) for r in week_3] == [(team_1, team_4), (team_2, team_3)]
+        assert all(r["playoff_bracket_matchup_id"] for r in week_3)
+        # Already seeded: later flips leave it alone.
+        assert await playoffs.generate_bracket_if_due(conn, TEST_SEASON, 3, DEFAULT_LEAGUE_ID) is None
+
+
+async def test_generate_bracket_if_due_skips_a_league_without_a_playoff_size(pool):
+    await _four_team_bracket_fixture(pool)
+    async with pool.acquire() as conn:
+        assert await playoffs.generate_bracket_if_due(conn, TEST_SEASON, 2, DEFAULT_LEAGUE_ID) is None

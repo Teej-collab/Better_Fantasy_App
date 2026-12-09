@@ -216,7 +216,7 @@ from app.providers.sleeper.ingest import sync_players
 from app.providers.sync import run_full_sync, run_live_sync, update_league_state
 from app.domain import adp, announcements, rivalry_detection, schedule_builder, waivers
 from app.domain.waiver_settings import get_waiver_settings
-from app.domain.playoffs import resolve_ready_playoff_matchups
+from app.domain.playoffs import generate_bracket_if_due, resolve_ready_playoff_matchups
 from app.queries import league as league_queries
 from app.queries import league_espn_connections as espn_connection_queries
 from app.queries import league_sleeper_connections as sleeper_connection_queries
@@ -620,6 +620,19 @@ async def _run_week_settlement_job():
             logger.exception(
                 "Power rank lock failed (season=%s week=%s league_id=%s)", season, settle_week, league_id
             )
+
+    # The regular season's last flip seeds the playoff bracket by itself
+    # (app/domain/playoffs.py's generate_bracket_if_due) — a no-op every
+    # other week, for mirrored leagues, and once a bracket exists.
+    for row in league_rows:
+        league_id = row["league_id"]
+        try:
+            async with pool.acquire() as conn:
+                bracket = await generate_bracket_if_due(conn, season, settle_week, league_id)
+            if bracket:
+                logger.info("Playoff bracket generated (season=%s league_id=%s, %d games)", season, league_id, len(bracket))
+        except Exception:
+            logger.exception("Playoff bracket generation failed (season=%s league_id=%s)", season, league_id)
 
     # The flip is also when the week's recap goes live and everyone gets
     # "Week N Recap LIVE NOW" (app/domain/recap_release.py) — once per
