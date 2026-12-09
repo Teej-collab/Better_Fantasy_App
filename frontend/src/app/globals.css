@@ -297,6 +297,63 @@
   border-color: rgba(255, 255, 255, 0.06);
 }
 
+/* The rest of the site (2026-12-09, second slice): Home, My Team,
+   Matchups, Players, Gamecast, Bets, Settings and the commissioner
+   pages are built from the same few shared pieces, so these rules
+   restyle them all without a per-page Owners Box branch.
+
+   Cards: the app's ObPane — smoked glass, a hairline rim, a faint
+   sheen at the top, rounder corners. Pills stay pills. */
+[data-wl-theme="ownersbox"] :is(.neon-panel, .wl-card, .wl-card--live):not(.rounded-full) {
+  border-radius: 18px;
+}
+[data-wl-theme="ownersbox"] :is(.neon-panel, .wl-card, .wl-card--live) {
+  background-color: rgba(18, 21, 25, 0.92);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 55%);
+  border-color: rgba(255, 255, 255, 0.075);
+}
+/* Live: a red-tinted rim all round, not a thick left bar (that bar
+   curves oddly at these corners). */
+[data-wl-theme="ownersbox"] .wl-card--live {
+  border: 1px solid rgba(255, 77, 77, 0.4);
+}
+/* Primary buttons and picked toggles: white with night text, the app's
+   Owners Box button (green is light, not a button color). */
+[data-wl-theme="ownersbox"] .bg-\[var\(--wl-accent\)\]:is(.text-black, .text-white, .text-\[\#06110a\], .text-\[\#0b0f14\]),
+[data-wl-theme="ownersbox"] .bg-\[\#39ff14\]:is(.text-black, .text-\[\#06110a\], .text-\[\#0b0f14\], .text-\[\#0d1016\]) {
+  background-color: #f2f3ee;
+  border-color: #f2f3ee;
+  color: #0b0d10;
+  box-shadow: none;
+}
+/* Small all-caps labels read as the app's mono eyebrows. */
+[data-wl-theme="ownersbox"] .uppercase:is(.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\]) {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  letter-spacing: 0.12em;
+}
+/* Orange marked "yours" in the classic look; Owners Box marks it white. */
+[data-wl-theme="ownersbox"] :is([class*="text-[#ff7a1a]"], [class*="text-[#ffb27a]"]) {
+  color: #f2f3ee;
+}
+[data-wl-theme="ownersbox"] [class*="border-[#ff7a1a]"] {
+  border-color: rgba(242, 243, 238, 0.55);
+}
+[data-wl-theme="ownersbox"] [class*="bg-[#ff7a1a]"] {
+  background-color: #f2f3ee;
+  color: #0b0d10;
+}
+[data-wl-theme="ownersbox"] [class*="bg-[#ff7a1a]/"] {
+  background-color: rgba(242, 243, 238, 0.06);
+  color: inherit;
+}
+[data-wl-theme="ownersbox"] [class*="ring-[#ff7a1a]"] {
+  --tw-ring-color: rgba(242, 243, 238, 0.35);
+}
+[data-wl-theme="ownersbox"] [class*="rgba(255,122,26"] {
+  text-shadow: none;
+  box-shadow: none;
+}
+
 /* Settings > Labs > Design Direction — two full opt-in palette +
    typography swaps, independent of [data-wl-theme] above (an owner
    picks a Direction OR Calm/Cosmic, not both — AppearanceSection.tsx

@@ -14,7 +14,10 @@ import { seasonalEmblem } from "@/lib/seasonal";
 // moves, so a room full of them stays smooth.
 
 const anton = Anton({ weight: "400", subsets: ["latin"] });
+// elite-display: the Owners Box look swaps this face (globals.css).
+const ANTON_CLS = `${anton.className} elite-display`;
 const satisfy = Satisfy({ weight: "400", subsets: ["latin"] });
+const SATISFY_CLS = `${satisfy.className} elite-script`;
 
 export const SPONSOR_EMAIL = "theweekend.admin@gmail.com";
 
@@ -122,10 +125,10 @@ function Pill({ children, tight = false, small = false }: { children: React.Reac
 function Name({ the, weekend, stacked = false }: { the: number; weekend: number; stacked?: boolean }) {
   return (
     <span className={`lounge-banner-name flex items-baseline ${stacked ? "flex-col items-center" : "gap-1"}`}>
-      <span className={satisfy.className} style={{ fontSize: the, lineHeight: 0.95 }}>
+      <span className={SATISFY_CLS} style={{ fontSize: the, lineHeight: 0.95 }}>
         The
       </span>
-      <span className={anton.className} style={{ fontSize: weekend, lineHeight: 0.95, letterSpacing: "1.5px" }}>
+      <span className={ANTON_CLS} style={{ fontSize: weekend, lineHeight: 0.95, letterSpacing: "1.5px" }}>
         WEEKEND
       </span>
     </span>

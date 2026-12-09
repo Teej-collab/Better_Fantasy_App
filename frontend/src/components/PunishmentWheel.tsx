@@ -7,7 +7,10 @@ import { seasonalEmblem } from "@/lib/seasonal";
 import { ShareButton } from "@/components/share/ShareButton";
 
 const anton = Anton({ weight: "400", subsets: ["latin"] });
+// elite-display: the Owners Box look swaps this face (globals.css).
+const ANTON_CLS = `${anton.className} elite-display`;
 const satisfy = Satisfy({ weight: "400", subsets: ["latin"] });
+const SATISFY_CLS = `${satisfy.className} elite-script`;
 
 // The Punishment Wheel (2026-10) — the web twin of the app's
 // mobile/src/app/punishment-wheel.tsx. It turns slowly, game-show style,
@@ -276,8 +279,8 @@ export function PunishmentWheel({ leagueId }: { leagueId: number }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-4 pb-12 text-[#eceef1]">
       <div className="text-center">
-        <p className={`${satisfy.className} text-[28px] leading-none text-[#ffb27a] [text-shadow:0_0_10px_rgba(255,122,26,0.7)]`}>The {wheel.season}</p>
-        <h1 className={`${anton.className} text-4xl tracking-wide text-[#39ff14] [text-shadow:0_0_8px_rgba(57,255,20,0.8),0_0_22px_rgba(57,255,20,0.4)]`}>
+        <p className={`${SATISFY_CLS} text-[28px] leading-none text-[#ffb27a] [text-shadow:0_0_10px_rgba(255,122,26,0.7)]`}>The {wheel.season}</p>
+        <h1 className={`${ANTON_CLS} text-4xl tracking-wide text-[#39ff14] [text-shadow:0_0_8px_rgba(57,255,20,0.8),0_0_22px_rgba(57,255,20,0.4)]`}>
           PUNISHMENT WHEEL
         </h1>
       </div>
@@ -338,14 +341,14 @@ export function PunishmentWheel({ leagueId }: { leagueId: number }) {
             aria-live="polite"
             className="flex flex-col items-center gap-2 rounded-[22px] border-2 border-[#ff7a1a] bg-[linear-gradient(180deg,rgba(255,122,26,0.16),rgba(13,16,22,0.2)),#121820] px-4 py-[18px] text-center shadow-[0_0_0_1px_rgba(255,122,26,0.3),0_0_34px_rgba(255,122,26,0.35)]"
           >
-            <span className={`${anton.className} flex gap-[7px] text-[15px] tracking-[3px] text-[#ffb27a]`}>
+            <span className={`${ANTON_CLS} flex gap-[7px] text-[15px] tracking-[3px] text-[#ffb27a]`}>
               {["THE", "WHEEL", "HAS", "SPOKEN"].map((w, i) => (
                 <span key={w} className="pw-word" style={{ animationDelay: `${150 + i * 120}ms` }}>
                   {w}
                 </span>
               ))}
             </span>
-            <span className={`${anton.className} text-[32px] leading-tight text-white [text-shadow:0_0_14px_rgba(255,122,26,0.7)]`}>{result.text.toUpperCase()}</span>
+            <span className={`${ANTON_CLS} text-[32px] leading-tight text-white [text-shadow:0_0_14px_rgba(255,122,26,0.7)]`}>{result.text.toUpperCase()}</span>
             <span className="text-[13px] text-white/75">
               Locked for {wheel.season}
               {result.spun_by ? ` · spun by ${result.spun_by}` : ""} · last place owes it
@@ -360,8 +363,8 @@ export function PunishmentWheel({ leagueId }: { leagueId: number }) {
 
       {funLanded !== null && (
         <section aria-live="polite" className="pw-verdict flex flex-col items-center gap-1 rounded-2xl border border-[#39ff14]/45 bg-[#39ff14]/[0.06] p-3.5 text-center">
-          <span className={`${anton.className} text-[13px] tracking-[3px] text-[#39ff14]`}>JUST FOR FUN</span>
-          <span className={`${anton.className} text-2xl leading-tight`}>{items[funLanded]?.toUpperCase()}</span>
+          <span className={`${ANTON_CLS} text-[13px] tracking-[3px] text-[#39ff14]`}>JUST FOR FUN</span>
+          <span className={`${ANTON_CLS} text-2xl leading-tight`}>{items[funLanded]?.toUpperCase()}</span>
           <span className="text-xs text-white/55">Doesn&apos;t count. Only the commissioner&apos;s real spin locks it in.</span>
         </section>
       )}
@@ -399,7 +402,7 @@ export function PunishmentWheel({ leagueId }: { leagueId: number }) {
               }
             }}
             disabled={!wheel.can_spin || busySpinning}
-            className={`${anton.className} h-14 rounded-2xl border-2 border-[#ff7a1a] bg-[#ff7a1a] text-[22px] tracking-[0.1em] text-[#1a0b00] shadow-[0_0_24px_rgba(255,122,26,0.5)] disabled:bg-transparent disabled:text-[#ff7a1a] disabled:opacity-60 disabled:shadow-none`}
+            className={`${ANTON_CLS} h-14 rounded-2xl border-2 border-[#ff7a1a] bg-[#ff7a1a] text-[22px] tracking-[0.1em] text-[#1a0b00] shadow-[0_0_24px_rgba(255,122,26,0.5)] disabled:bg-transparent disabled:text-[#ff7a1a] disabled:opacity-60 disabled:shadow-none`}
           >
             {phase === "spinning" ? "SPINNING…" : items.length < 2 ? "ADD AT LEAST 2" : `SPIN FOR REAL · ${wheel.season}`}
           </button>
@@ -408,7 +411,7 @@ export function PunishmentWheel({ leagueId }: { leagueId: number }) {
             type="button"
             onClick={funSpin}
             disabled={items.length < 2 || busySpinning}
-            className={`${anton.className} h-14 rounded-2xl border-2 border-[#39ff14] bg-[#39ff14] text-[22px] tracking-[0.1em] text-[#06110a] shadow-[0_0_24px_rgba(57,255,20,0.45)] disabled:bg-transparent disabled:text-[#39ff14] disabled:opacity-60 disabled:shadow-none`}
+            className={`${ANTON_CLS} h-14 rounded-2xl border-2 border-[#39ff14] bg-[#39ff14] text-[22px] tracking-[0.1em] text-[#06110a] shadow-[0_0_24px_rgba(57,255,20,0.45)] disabled:bg-transparent disabled:text-[#39ff14] disabled:opacity-60 disabled:shadow-none`}
           >
             {busySpinning ? "SPINNING…" : items.length < 2 ? "ADD AT LEAST 2" : funLanded !== null ? "SPIN AGAIN" : "SPIN FOR FUN"}
           </button>

@@ -55,6 +55,8 @@ import { IOS_APP_URL } from "@/lib/appLinks";
 import styles from "./StartFlow.module.css";
 
 const anton = Anton({ weight: "400", subsets: ["latin"] });
+// elite-display: the Owners Box look swaps this face (globals.css).
+const ANTON_CLS = `${anton.className} elite-display`;
 
 // The front door for joining or creating a league — the approved "Join &
 // Create League Flow" mockups. One decision per screen:
@@ -357,7 +359,7 @@ export function StartFlow({
           <Image src={emblem} alt="" width={56} height={56} className="h-14 w-14" />
           <div className="flex flex-col">
             <span className={styles.kicker}>Welcome back</span>
-            <span className={`${anton.className} text-3xl tracking-wide text-[color:var(--wl-accent)] [text-shadow:0_0_12px_rgba(57,255,20,0.55)]`}>
+            <span className={`${ANTON_CLS} text-3xl tracking-wide text-[color:var(--wl-accent)] [text-shadow:0_0_12px_rgba(57,255,20,0.55)]`}>
               {displayName ?? "Commish"}
             </span>
           </div>
@@ -380,7 +382,7 @@ export function StartFlow({
               style={{ textAlign: "left", cursor: "pointer", borderColor: l.id === activeId ? "color-mix(in srgb, var(--wl-accent) 45%, transparent)" : undefined }}
             >
               <div className="flex items-center justify-between gap-3">
-                <span className={`${anton.className} text-xl tracking-wide uppercase`}>{l.name}</span>
+                <span className={`${ANTON_CLS} text-xl tracking-wide uppercase`}>{l.name}</span>
                 {l.id === activeId && (
                   <span className="rounded-full bg-[color:color-mix(in_srgb,var(--wl-accent)_14%,transparent)] px-2 py-0.5 text-[11px] font-bold tracking-wider text-[color:var(--wl-accent)] uppercase">
                     Active
@@ -410,7 +412,7 @@ export function StartFlow({
         <div className="flex flex-col items-center gap-3 pt-4 text-center">
           <Image src={emblem} alt="The Weekend" width={120} height={120} className="h-[120px] w-[120px]" />
           <span className={styles.kicker}>Welcome to The Weekend</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Let&apos;s get you into a league</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Let&apos;s get you into a league</h1>
           <p className={styles.sub}>Every league here keeps its history, chat, chugs and trash talk in one place.</p>
         </div>
         <div className="flex flex-col gap-3.5">
@@ -448,7 +450,7 @@ export function StartFlow({
         <Top onBack={() => go("home")} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>Join a league</span>
-          <h1 className={`${anton.className} ${styles.title}`}>How&apos;d you get invited?</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>How&apos;d you get invited?</h1>
           <p className={styles.sub}>Paste the link or code your commissioner sent. Got a QR? Scan it with your phone&apos;s camera.</p>
         </div>
         <label className={styles.label}>
@@ -491,7 +493,7 @@ export function StartFlow({
               <CheckIcon /> {preview.already_member ? "You're already in this league" : "League found"}
             </span>
             <div className="flex flex-col gap-1">
-              <span className={`${anton.className} text-2xl tracking-wide uppercase`}>{preview.name}</span>
+              <span className={`${ANTON_CLS} text-2xl tracking-wide uppercase`}>{preview.name}</span>
               <span className="text-sm text-[#aab2bf]">
                 {preview.season} season{preview.commissioner ? ` · Commissioner ${preview.commissioner}` : ""}
               </span>
@@ -562,7 +564,7 @@ export function StartFlow({
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="matched-title">
           <div className={`${styles.card} w-full max-w-md gap-3 border border-[color:var(--wl-accent)] p-5`}>
             <span className={styles.kicker}>{reported ? "Got it" : "Matched to your team"}</span>
-            <h2 id="matched-title" className={`${anton.className} text-3xl uppercase`}>
+            <h2 id="matched-title" className={`${ANTON_CLS} text-3xl uppercase`}>
               {reported ? "Thanks for telling us" : `You're ${matched.teamName}`}
             </h2>
             <p className="text-sm leading-snug text-[#aab2bf]">
@@ -608,7 +610,7 @@ export function StartFlow({
         <Top onBack={() => go("join")} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>{joined.name}</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Which team is yours?</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Which team is yours?</h1>
         </div>
         {sharedPicker(joined.id, "ESPN or Sleeper", () => {
           router.push("/");
@@ -622,7 +624,7 @@ export function StartFlow({
         <Top onBack={() => go("join")} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>{joined.name}</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Who are you here?</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Who are you here?</h1>
           <p className={styles.sub}>Played here before? Claim your team and your whole history comes with it.</p>
         </div>
         {unclaimed.length > 0 && (
@@ -681,7 +683,7 @@ export function StartFlow({
         <Top onBack={() => go("home")} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>Set up your league</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Where does your league play right now?</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Where does your league play right now?</h1>
           <p className={styles.sub}>Keep playing there. We&apos;ll pull in your teams and scores and add everything else on top.</p>
         </div>
         <div className="flex flex-col gap-2.5">
@@ -718,7 +720,7 @@ export function StartFlow({
         <Top onBack={() => go("create1")} step={2} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>Create a league · 2 of 4</span>
-          <h1 className={`${anton.className} ${styles.title}`}>What kind of league?</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>What kind of league?</h1>
         </div>
         <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="League type">
           {LEAGUE_TYPES.map((t) => {
@@ -743,7 +745,7 @@ export function StartFlow({
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className={`${anton.className} text-lg tracking-wide uppercase`}>{t.name}</span>
+                    <span className={`${ANTON_CLS} text-lg tracking-wide uppercase`}>{t.name}</span>
                     {available && t.badge && <span className={`${styles.pill} ${styles.pillPop}`}>{t.badge}</span>}
                     {!available && <span className={styles.pill}>Coming soon</span>}
                   </span>
@@ -780,7 +782,7 @@ export function StartFlow({
         <Top onBack={() => go("createType")} step={2} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>Create a league · Custom</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Describe your league</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Describe your league</h1>
           <p className={styles.sub}>
             Scoring quirks, a format we don&apos;t list, house rules — tell us and we&apos;ll get back to you to set it up.
           </p>
@@ -834,7 +836,7 @@ export function StartFlow({
         <Top onBack={() => go("createType")} step={3} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>Create a league · 3 of 4</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Set the basics</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Set the basics</h1>
         </div>
         <Group label="How many teams?">
           <div className={styles.segs} style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
@@ -933,7 +935,7 @@ export function StartFlow({
         <Top onBack={() => go("create2")} step={4} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>Create a league · 4 of 4</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Now your team</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Now your team</h1>
           <p className={styles.sub}>This is what everyone sees in standings, matchups and chat. Add a logo any time in Settings.</p>
         </div>
         <label className={styles.label}>
@@ -943,7 +945,7 @@ export function StartFlow({
         {teamField.message}
         <div className={styles.card}>
           <span className={styles.kicker}>Your league</span>
-          <span className={`${anton.className} text-2xl tracking-wide uppercase`}>{leagueName}</span>
+          <span className={`${ANTON_CLS} text-2xl tracking-wide uppercase`}>{leagueName}</span>
           <span className="text-sm text-[#aab2bf]">
             {teamCount} teams ·{" "}
             {formatSummary({ league_type: leagueType, roster_preset: rosterPreset, matchup_type: matchupType, draft_type: draftType })} ·{" "}
@@ -969,7 +971,7 @@ export function StartFlow({
         <Top onBack={() => go("create1")} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>{name}</span>
-          <h1 className={`${anton.className} ${styles.title}`}>{platform === "espn" ? "Paste your league link" : "What's your Sleeper username?"}</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>{platform === "espn" ? "Paste your league link" : "What's your Sleeper username?"}</h1>
           <p className={styles.sub}>
             {platform === "espn"
               ? "In the ESPN Fantasy app, open your league → Invite friends (or Share) → Copy link, and paste it here. A link from fantasy.espn.com or just the league number works too."
@@ -1079,7 +1081,7 @@ export function StartFlow({
         <Top onBack={() => go("connectLink")} />
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>Already on The Weekend</span>
-          <h1 className={`${anton.className} ${styles.title}`}>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>
             {existing.you_are_in_it ? `You're already in ${existing.name}` : `${existing.name} is already here`}
           </h1>
           <p className={styles.sub}>
@@ -1167,7 +1169,7 @@ export function StartFlow({
       <>
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>{created.name} is here</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Which team is yours?</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Which team is yours?</h1>
         </div>
         {sharedPicker(created.id, PLATFORM_NAME[platform], (teamName) => {
           setYours({ owner_id: 0, team_name: teamName });
@@ -1180,7 +1182,7 @@ export function StartFlow({
       <>
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>{created.name} is here</span>
-          <h1 className={`${anton.className} ${styles.title}`}>You&apos;re {yours.team_name}</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>You&apos;re {yours.team_name}</h1>
           <p className={styles.sub}>
             Your {PLATFORM_NAME[platform]} team was already linked to your account, so there&apos;s nothing to pick.
           </p>
@@ -1218,7 +1220,7 @@ export function StartFlow({
       <>
         <div className="flex flex-col gap-2">
           <span className={styles.kicker}>{created.name} is here</span>
-          <h1 className={`${anton.className} ${styles.title}`}>Which team is yours?</h1>
+          <h1 className={`${ANTON_CLS} ${styles.title}`}>Which team is yours?</h1>
           <p className={styles.sub}>These came from your league on {PLATFORM_NAME[platform]}.</p>
         </div>
         <AlreadyHere people={alreadyHere} />
@@ -1305,7 +1307,7 @@ function ConnectInvite({ league, total, unclaimedLeft, platformName }: { league:
     <>
       <div className="flex flex-col gap-2">
         <span className={styles.kicker}>Your league is here</span>
-        <h1 className={`${anton.className} ${styles.title}`}>Now bring everyone in</h1>
+        <h1 className={`${ANTON_CLS} ${styles.title}`}>Now bring everyone in</h1>
         <p className={styles.sub}>Send one message to your group chat. Each person taps the link, signs up and picks their team.</p>
       </div>
       <div className={styles.card}>
@@ -1374,7 +1376,7 @@ function InviteScreen({ league, teamCount, hasDraftDate }: { league: League; tea
         <span className="flex items-center gap-2 text-xs font-bold tracking-wider text-[color:var(--wl-accent)] uppercase">
           <CheckIcon /> {league.name} is live
         </span>
-        <h1 className={`${anton.className} ${styles.title}`}>Now bring your league</h1>
+        <h1 className={`${ANTON_CLS} ${styles.title}`}>Now bring your league</h1>
         <p className={styles.sub}>Everyone who scans this or opens the link lands right in your league.</p>
       </div>
       <div className={styles.qr} aria-label="League invite QR code" role="img">
@@ -1474,7 +1476,7 @@ function Door({ onClick, accent, icon, title, text }: { onClick: () => void; acc
         {icon}
       </span>
       <span className="flex flex-grow flex-col gap-1">
-        <span className={`${anton.className} ${styles.doorTitle}`}>{title}</span>
+        <span className={`${ANTON_CLS} ${styles.doorTitle}`}>{title}</span>
         <span className="text-sm leading-snug text-[#aab2bf]">{text}</span>
       </span>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8790a0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

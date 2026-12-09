@@ -6,6 +6,8 @@ import { getKeeperRules, lockKeeperRules, setKeeperRules, unlockKeeperRules, typ
 import { getPositionMax, getRosterSlots, setPositionMax, setRosterSlots } from "@/lib/draftApi";
 
 const anton = Anton({ weight: "400", subsets: ["latin"] });
+// elite-display: the Owners Box look swaps this face (globals.css).
+const ANTON_CLS = `${anton.className} elite-display`;
 
 // /commissioner/roster as the "Hive Builder" (2026-10-30 elite pass,
 // mockup board B; the app's twin is mobile/src/app/commissioner/
@@ -229,7 +231,7 @@ export function RosterHiveBuilder() {
         <span className="text-[10px] font-extrabold tracking-[1.3px]" style={{ color: on ? GREEN : color }}>
           {SHORT[key] ?? key}
         </span>
-        <span className={`${anton.className} text-[28px] leading-8 text-[#f5f4ec]`}>{n}</span>
+        <span className={`${ANTON_CLS} text-[28px] leading-8 text-[#f5f4ec]`}>{n}</span>
         {sub && <span className="text-[9.5px] text-[#f5f4ec]/55">{sub}</span>}
       </HexCell>
     );
@@ -246,7 +248,7 @@ export function RosterHiveBuilder() {
   return (
     <section className="flex flex-col gap-5">
       <div className="text-center">
-        <h2 className={`${anton.className} text-[32px] tracking-wide text-[#f5f4ec]`}>BUILD THE ROSTER</h2>
+        <h2 className={`${ANTON_CLS} text-[32px] tracking-wide text-[#f5f4ec]`}>BUILD THE ROSTER</h2>
         <p className="text-sm text-[#f5f4ec]/70">
           Click a cell to change it. <b className="text-[#f5f4ec]">{total} players</b> per team
           {Number(values.IR ?? 0) > 0 ? `, plus ${values.IR} IR` : ""}.
@@ -264,7 +266,7 @@ export function RosterHiveBuilder() {
 
       {adding ? (
         <div className="flex flex-col gap-3 rounded-[22px] border border-[#39ff14]/40 bg-[#141b23] p-4">
-          <span className={`${anton.className} text-xl text-[#39ff14]`}>ADD A SLOT</span>
+          <span className={`${ANTON_CLS} text-xl text-[#39ff14]`}>ADD A SLOT</span>
           <div className="flex flex-wrap gap-2">
             {unused.map((k) => (
               <button
@@ -285,7 +287,7 @@ export function RosterHiveBuilder() {
       ) : (
         <div className="flex flex-col gap-3.5 rounded-[22px] border border-[#39ff14]/40 bg-[#141b23] p-4 shadow-[0_0_26px_rgba(57,255,20,.15)]">
           <div className="flex items-center justify-between gap-2">
-            <span className={`${anton.className} truncate text-[21px] text-[#39ff14]`}>{(SLOT_LABELS[selected] ?? selected).toUpperCase()}</span>
+            <span className={`${ANTON_CLS} truncate text-[21px] text-[#39ff14]`}>{(SLOT_LABELS[selected] ?? selected).toUpperCase()}</span>
             {changes > 0 && <span className="shrink-0 text-xs text-[#f5f4ec]/60">{`${changes} change${changes === 1 ? "" : "s"} waiting`}</span>}
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -332,7 +334,7 @@ function Stepper({ title, value, onMinus, onPlus, disabled }: { title: string; v
         <button disabled={disabled} onClick={onMinus} aria-label={`${title}: one fewer`} className={button}>
           −
         </button>
-        <span className={`${anton.className} min-w-[30px] text-center text-[34px] text-[#f5f4ec]`}>{value}</span>
+        <span className={`${ANTON_CLS} min-w-[30px] text-center text-[34px] text-[#f5f4ec]`}>{value}</span>
         <button disabled={disabled} onClick={onPlus} aria-label={`${title}: one more`} className={button}>
           +
         </button>
@@ -445,7 +447,7 @@ export function KeeperVault() {
                   setPanel({ status: "idle" });
                 }}
               >
-                <span className={`${anton.className} text-[19px]`} style={{ color: on ? "#2a1102" : "rgba(245,244,236,.35)" }}>
+                <span className={`${ANTON_CLS} text-[19px]`} style={{ color: on ? "#2a1102" : "rgba(245,244,236,.35)" }}>
                   {n}
                 </span>
               </HexCell>
@@ -496,7 +498,7 @@ export function KeeperVault() {
 
       <div className="flex flex-col items-center gap-1.5 rounded-[18px] border border-[#ff7a1a]/35 bg-[#07090c] p-4 text-center">
         <span className="text-[11px] font-extrabold tracking-[1.8px] text-[#f5f4ec]/60">{dueLabel}</span>
-        <span className={`${anton.className} text-[30px] tracking-[2px] text-[#ffb27a] [text-shadow:0_0_10px_rgba(255,122,26,.8)]`}>{led}</span>
+        <span className={`${ANTON_CLS} text-[30px] tracking-[2px] text-[#ffb27a] [text-shadow:0_0_10px_rgba(255,122,26,.8)]`}>{led}</span>
         {due && left > 0 && <span className="text-[10.5px] tracking-wider text-[#f5f4ec]/45">days · hours · minutes</span>}
         {editingDeadline ? (
           <input
