@@ -156,6 +156,13 @@ class ESPNProvider(FantasyProvider):
                 return 0
         saved_count = 0
 
+        # Scored in-app (see has_in_app_scoring below): the ESPN league is
+        # a frozen shadow, so its playoff pairings come from ESPN's own,
+        # different standings. Writing them is how week 14 of 2026 got
+        # TJ vs Ian before the in-app bracket existed (2026-12-09); the
+        # in-app bracket (app/domain/playoffs.py) is the only source of
+        # playoff games for these seasons.
+
         # 2026-09-09 fix, real incident (Week 1 2026 kickoff): a season
         # with real current_rosters (this app's own in-app draft, not
         # ESPN's) has its matchup *scores* computed by this app's own
@@ -183,6 +190,8 @@ class ESPNProvider(FantasyProvider):
             "SELECT 1 FROM current_rosters WHERE season = $1 AND league_id = $2 LIMIT 1",
             season, league_id,
         ) and not await mirror_platform(conn, league_id)
+        if is_playoff and has_in_app_scoring:
+            return 0
 
         for m in matchups:
             if m.away_team == 0:  # bye week, no real opponent

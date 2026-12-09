@@ -306,3 +306,40 @@ async def test_sync_rosters_saves_and_replaces_on_rerun(pool, espn_config, monke
             TEST_SEASON,
         )
     assert [r["player_name"] for r in rows] == ["Player B", "Player C"]
+
+
+async def test_sync_skips_espn_playoff_pairings_for_a_season_scored_in_app(pool, espn_config, monkeypatch):
+    # 2026-12-09: the ESPN league behind an in-app season is a frozen
+    # shadow with its own standings, so its week-14 playoff pairings
+    # (TJ vs Ian) were wrong and landed before the in-app bracket
+    # existed. Regular-season pairings still sync.
+    fake_teams = [
+        make_fake_team(1, "Team One", "test-member-1", "Alice", "Smith"),
+        make_fake_team(2, "Team Two", "test-member-2", "Bob", "Jones"),
+    ]
+    fake_league = FakeLeague(
+        teams=fake_teams,
+        reg_season_count=13,
+        scoreboard_by_week={13: [make_fake_matchup(1, 2, 0, 0)], 14: [make_fake_matchup(1, 2, 0, 0)]},
+    )
+    monkeypatch.setattr("app.providers.espn.adapter.League", lambda **kwargs: fake_league)
+
+    provider = ESPNProvider(espn_config)
+    await provider.sync_teams(pool, TEST_SEASON)
+    async with pool.acquire() as conn:
+        team_id = await conn.fetchval("SELECT id FROM teams_by_season WHERE season = $1 AND espn_team_id = 1", TEST_SEASON)
+        await conn.execute(
+            "INSERT INTO players (sleeper_player_id, full_name, position, pro_team) VALUES ('test-shadow-player', 'Shadow Player', 'RB', 'KC') "
+            "ON CONFLICT (sleeper_player_id) DO NOTHING"
+        )
+        await conn.execute(
+            "INSERT INTO current_rosters (season, team_id, sleeper_player_id, lineup_slot, acquired_via) "
+            "VALUES ($1, $2, 'test-shadow-player', 'RB', 'draft')",
+            TEST_SEASON, team_id,
+        )
+
+    assert await provider.sync_matchups_for_week(pool, TEST_SEASON, 13) == 1
+    assert await provider.sync_matchups_for_week(pool, TEST_SEASON, 14) == 0
+    async with pool.acquire() as conn:
+        weeks = [r["week"] for r in await conn.fetch("SELECT week FROM matchups WHERE season = $1 ORDER BY week", TEST_SEASON)]
+    assert weeks == [13]
