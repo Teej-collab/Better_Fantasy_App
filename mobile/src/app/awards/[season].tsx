@@ -4,13 +4,14 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppRefreshControl } from '@/components/AppRefreshControl';
 import { ANTON, Elite, EliteCard, EliteChips, EliteLabel, eliteText, EliteTitle, Hex, initials, PodiumBoard } from '@/components/elite/Elite';
+import { AwardsTab } from '@/components/analytics/AwardsTab';
 import { Muted, openOwner } from '@/components/league/LeagueUI';
 import { ShareButton } from '@/components/ShareSheet';
 import { Text } from '@/components/Text';
 import { LoadingState } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { AWARD_DESCRIPTIONS } from '@/lib/awardDescriptions';
-import { useAwardLeaderboards, useRecordBook, useSeasonAwards, useSeasons } from '@/lib/queries';
+import { useAwardLeaderboards, useMe, useRecordBook, useSeasonAnalytics, useSeasonAwards, useSeasons } from '@/lib/queries';
 import type { RecordCategory, SeasonAwards } from '@/lib/types';
 
 // Port of the web's /seasons/[season]/awards and its All-Time Records
@@ -61,6 +62,10 @@ function cellValue(a: Award): string {
 
 function SeasonAwardsView({ season, latest }: { season: number; latest: boolean }) {
   const q = useSeasonAwards(season);
+  // The stat awards from Season Analytics (moved here 2026-12-09).
+  const stats = useSeasonAnalytics(season).data ?? null;
+  const ownerId = useMe().data?.owner_id ?? null;
+  const myStatsTeam = stats?.teams.find((t) => t.owner_id === ownerId)?.team_id ?? null;
   if (q.isPending) return <LoadingState />;
   const champion = q.data?.champion;
   const awards = q.data?.awards ?? [];
@@ -124,6 +129,7 @@ function SeasonAwardsView({ season, latest }: { season: number; latest: boolean 
           </View>
         </View>
       )}
+      {stats && stats.highlights.length > 0 && <AwardsTab data={stats} myTeamId={myStatsTeam} bare />}
     </View>
   );
 }

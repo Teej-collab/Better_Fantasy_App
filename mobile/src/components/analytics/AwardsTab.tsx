@@ -11,18 +11,26 @@ const GOOD = new Set(['Lineup Genius', 'Horseshoe', 'Trust the Gut', 'Waiver Haw
 
 // The season's awards from the numbers (canvas artboard "Season
 // awards"): "so far" all season, the record once the regular season
-// is done.
-export function AwardsTab({ data, myTeamId }: { data: SeasonAnalytics; myTeamId: number | null }) {
+// is done. Since 2026-12-09 they live on the Trophy Wall (app/awards)
+// under the season's own awards; `bare` drops this tab's big title.
+export function AwardsTab({ data, myTeamId, bare = false }: { data: SeasonAnalytics; myTeamId: number | null; bare?: boolean }) {
   const owner = (id: number) => data.teams.find((t) => t.team_id === id)?.owner_name ?? null;
   const [hero, ...rest] = data.highlights;
   if (!hero) return <Body>No awards yet: they start after the first finished week.</Body>;
   return (
     <View style={styles.stack}>
-      <View style={styles.head}>
-        <Kicker lit>{data.season_complete ? 'Final · regular season' : 'So far · locks in after the regular season'}</Kicker>
-        <Text style={styles.title} accessibilityRole="header">{`THE ${data.season}\nAWARDS`}</Text>
-        <Body small>Every award comes straight from the numbers.</Body>
-      </View>
+      {bare ? (
+        <View style={styles.bareHead}>
+          <Kicker lit>{`From the numbers · ${data.season_complete ? 'final' : 'so far'}`}</Kicker>
+          <Body small>Stat awards from Season Analytics{data.season_complete ? '' : '. They lock in after the regular season'}.</Body>
+        </View>
+      ) : (
+        <View style={styles.head}>
+          <Kicker lit>{data.season_complete ? 'Final · regular season' : 'So far · locks in after the regular season'}</Kicker>
+          <Text style={styles.title} accessibilityRole="header">{`THE ${data.season}\nAWARDS`}</Text>
+          <Body small>Every award comes straight from the numbers.</Body>
+        </View>
+      )}
       <EliteCard tone="green" style={styles.hero}>
         <Kicker lit>{hero.title}</Kicker>
         <Text style={[styles.owner, styles.heroOwner, hero.team_id === myTeamId && { color: GREEN }]}>{owner(hero.team_id) ?? hero.team_name}</Text>
@@ -50,6 +58,7 @@ export function AwardsTab({ data, myTeamId }: { data: SeasonAnalytics; myTeamId:
 const styles = StyleSheet.create({
   stack: { gap: 16 },
   head: { alignItems: 'center', gap: 8, paddingTop: 8 },
+  bareHead: { gap: 6, paddingTop: 8 },
   title: { fontFamily: ANTON, fontSize: 56, lineHeight: 68, color: Elite.cream, textAlign: 'center' },
   hero: { padding: 18, gap: 6 },
   heroOwner: { fontSize: 42, lineHeight: 52 },

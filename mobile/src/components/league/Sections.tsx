@@ -72,13 +72,15 @@ function useMyTeamId(season: number | null): number | null {
 
 // ---- League (overview): The Hive ----
 
-export function LeagueOverview({ season }: { season: number | null }) {
+// The Hive (2026-12-09 hub cleanup): Teams folded into Power Rankings,
+// so the honeycomb and the invite button head that page and each team
+// opens its roster. The old team list was the power rankings again.
+function TeamsHive({ season }: { season: number | null }) {
   const me = useMe().data;
   const teams = useSeasonTeams(season).data ?? [];
   const rankings = useLatestPowerRankings(season).data?.rankings ?? [];
   const photos = useOwnerPhotos();
   const rankByTeam = new Map(rankings.map((r) => [r.team_id, r.power_rank]));
-  const recordByTeam = new Map(rankings.map((r) => [r.team_id, r.record ?? null]));
   const { width } = useWindowDimensions();
   const cell = Math.min(76, Math.floor((width - 2 * Spacing.lg - 3 * 6) / 4));
   const ordered = [...teams].sort(
@@ -86,13 +88,10 @@ export function LeagueOverview({ season }: { season: number | null }) {
   );
   const third = Math.ceil(teams.length / 3);
   const mine = me?.owner_id != null ? teams.find((t) => t.owner_id === me.owner_id) : undefined;
-  const myRank = mine ? rankByTeam.get(mine.team_id) : undefined;
-  const myRecord = mine ? recordByTeam.get(mine.team_id) : null;
-
   return (
     <View style={styles.gap}>
       <View style={styles.inviteRow}>
-        <Text style={eliteText.small}>{rankings.length > 0 ? `${teams.length} teams · lit by power rank` : `${teams.length} teams`}</Text>
+        <Text style={eliteText.small}>{rankings.length > 0 ? `${teams.length} teams · tap one for its roster` : `${teams.length} teams`}</Text>
         {me?.active_league_id ? (
           <Pressable
             onPress={() => router.push({ pathname: '/leagues', params: { invite: String(me.active_league_id) } })}
@@ -103,8 +102,6 @@ export function LeagueOverview({ season }: { season: number | null }) {
           </Pressable>
         ) : null}
       </View>
-      {me?.active_league_id != null && <ActivePolls leagueId={me.active_league_id} />}
-
       {teams.length > 0 && (
         <Honeycomb cell={cell}>
           {ordered.map((t) => {
@@ -140,51 +137,6 @@ export function LeagueOverview({ season }: { season: number | null }) {
           })}
         </Honeycomb>
       )}
-
-      {mine && (
-        <EliteCard tone="orange" style={styles.yourTeam}>
-          <View style={styles.spread}>
-            <Text style={[eliteText.kickerCaps, { color: Elite.peach }]}>YOUR TEAM</Text>
-            <Text style={eliteText.small}>
-              {[myRecord, myRank ? `Power #${myRank}` : null].filter(Boolean).join(' · ')}
-            </Text>
-          </View>
-          <Text style={styles.yourTeamName}>{mine.team_name.toUpperCase()}</Text>
-          <View style={styles.buttonRow}>
-            <Pressable onPress={() => openTeam(mine.team_id)} style={({ pressed }) => [styles.orangeButton, pressed && { opacity: 0.8 }]} accessibilityRole="button">
-              <Text style={styles.orangeButtonText}>Roster</Text>
-            </Pressable>
-            <Pressable onPress={() => openOwner(mine.owner_id)} style={({ pressed }) => [styles.ghostButton, pressed && { opacity: 0.8 }]} accessibilityRole="button">
-              <Text style={styles.ghostButtonText}>Owner profile</Text>
-            </Pressable>
-          </View>
-        </EliteCard>
-      )}
-
-      <EliteCard>
-        {ordered.map((t, i) => {
-          const rank = rankByTeam.get(t.team_id);
-          const isMine = t.team_id === mine?.team_id;
-          const lit = rank !== undefined && rank <= third;
-          return (
-            <View key={t.team_id} style={[styles.listRow, i > 0 && styles.divided]}>
-              <PreviewLink
-                href={{ pathname: '/team/[id]', params: { id: String(t.team_id) } }}
-                menu={[{ title: 'Owner Profile', icon: 'person.crop.circle', onPress: () => openOwner(t.owner_id) }]}
-                style={styles.listMain}>
-                <Hex width={36} color={isMine ? Elite.orange : lit ? Elite.green : Elite.grey} image={photos.get(t.owner_id)}>
-                  <Text style={styles.cellInitials}>{initials(t.owner_name)}</Text>
-                </Hex>
-                <View style={styles.flexShrink}>
-                  <Text style={eliteText.name}>{t.team_name}</Text>
-                  <Text style={eliteText.small}>{t.owner_name}</Text>
-                </View>
-              </PreviewLink>
-              {rank !== undefined && <Text style={[styles.listRank, { color: isMine ? Elite.peach : lit ? Elite.green : Elite.faint }]}>{rank}</Text>}
-            </View>
-          );
-        })}
-      </EliteCard>
     </View>
   );
 }
@@ -247,7 +199,7 @@ function ActivePolls({ leagueId }: { leagueId: number }) {
 
 // ---- Standings ----
 
-type StandingsView = 'standings' | 'scoreboard' | 'playoffs';
+type StandingsView = 'standings' | 'playoffs';
 
 export function StandingsSection({ season, initialView, initialMode, whatIf }: { season: number | null; initialView?: string; initialMode?: string; whatIf?: string }) {
   const standingsQ = useStandings(season);
@@ -258,7 +210,6 @@ export function StandingsSection({ season, initialView, initialMode, whatIf }: {
   const latestSeason = useSeasons().data?.[0] ?? null;
   const hasPlayoffs = season !== null && season === latestSeason;
   const options: { key: StandingsView; label: string }[] = [
-    { key: 'scoreboard', label: 'Scoreboard' },
     { key: 'standings', label: 'Standings' },
     ...(hasPlayoffs ? [{ key: 'playoffs' as const, label: 'Playoffs' }] : []),
   ];
@@ -273,7 +224,6 @@ export function StandingsSection({ season, initialView, initialMode, whatIf }: {
           {season !== null && <ShareButton shareRef={{ kind: 'standings', season }} title={`${season} standings`} />}
         </>
       )}
-      {view === 'scoreboard' && season !== null && <WeekScoreboard season={season} />}
       {view === 'playoffs' && hasPlayoffs && <BracketExperience embedded initialMode={whatIf ? 'whatif' : initialMode} initialW={whatIf} />}
     </View>
   );
@@ -466,27 +416,22 @@ const STREAK_ICON: Record<string, string> = { hot: '🔥', cold: '🥶', neutral
 
 // The web's WeekScoreboardBrowser + WeekScoreboardList, as an LED week
 // plate with your own matchup pinned first.
-function WeekScoreboard({ season }: { season: number }) {
+/** A live week's games with running scores, projections and win
+ *  chances — Schedule's By Week shows these for the week being played
+ *  (the old Standings > Scoreboard, 2026-12-09). */
+export function LiveWeekGames({ season, week }: { season: number; week: number }) {
   const me = useMe().data;
-  const currentWeek = useSeasonWeek().data?.week ?? 1;
-  const [week, setWeek] = useState<number | null>(null);
-  const shown = week ?? currentWeek;
-  const context = useMatchupContext(season, shown);
+  const context = useMatchupContext(season, week);
   const isMine = (m: WeekMatchupContextItem) => me?.owner_id != null && (m.home.owner_id === me.owner_id || m.away.owner_id === me.owner_id);
   const matchups = [...(context.data?.matchups ?? [])].sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
-  const status = shown === currentWeek ? '● CURRENT WEEK' : shown < currentWeek ? 'FINAL' : 'UPCOMING';
-
+  if (context.isPending) return <LoadingState />;
+  if (matchups.length === 0) return <Muted>No matchups for this week.</Muted>;
   return (
-    <View style={styles.gap}>
-      <WeekPlate week={shown} status={status} live={shown === currentWeek} onStep={(w) => setWeek(w)} />
-      {context.isPending ? (
-        <LoadingState />
-      ) : matchups.length === 0 ? (
-        <Muted>No matchups for this week.</Muted>
-      ) : (
-        matchups.map((m) => <ScoreboardCard key={m.matchup_id} matchup={m} mine={isMine(m)} myOwnerId={me?.owner_id ?? null} />)
-      )}
-    </View>
+    <>
+      {matchups.map((m) => (
+        <ScoreboardCard key={m.matchup_id} matchup={m} mine={isMine(m)} myOwnerId={me?.owner_id ?? null} />
+      ))}
+    </>
   );
 }
 
@@ -585,6 +530,7 @@ export function PowerRankingsSection({ season }: { season: number | null }) {
   const [view, setView] = useState<PowerView>('week');
   return (
     <View style={styles.gap}>
+      <TeamsHive season={season} />
       <EliteSegmented
         options={[
           { key: 'week', label: 'This Week' },
@@ -642,7 +588,10 @@ function PowerWeek({ season }: { season: number | null }) {
       <Text style={[eliteText.kickerCaps, styles.center]}>WEEK {q.data.week}</Text>
       {season !== null && <ShareButton shareRef={{ kind: 'power', season, week: q.data.week }} title={`Week ${q.data.week} power rankings`} />}
       <EliteCard tone="orange" style={styles.throne}>
-        <View style={styles.throneTop}>
+        <PreviewLink
+          href={{ pathname: '/team/[id]', params: { id: String(top.team_id) } }}
+          menu={[{ title: 'Owner Profile', icon: 'person.crop.circle', onPress: () => openOwner(top.owner_id) }]}
+          style={styles.throneTop}>
           <Hex width={78} color={Elite.peach} fill={Elite.orange} glow image={photos.get(top.owner_id)} badge={photos.get(top.owner_id) ? '#1' : null}>
             <Text style={styles.throneRank}>1</Text>
           </Hex>
@@ -656,7 +605,7 @@ function PowerWeek({ season }: { season: number | null }) {
             </Text>
             {top.note && <Text style={styles.powerNote}>{top.note}</Text>}
           </View>
-        </View>
+        </PreviewLink>
         <View style={styles.tiles}>
           <StatTile value={luckLabel(top.luck_wins)} caption="Luck" />
           <StatTile value={top.sos_rank ? rankLabel(top.sos_rank) : '—'} caption="SoS so far" />
@@ -669,7 +618,11 @@ function PowerWeek({ season }: { season: number | null }) {
             const isMine = r.team_id === myTeamId;
             const color = isMine ? Elite.orange : r.power_rank <= 4 ? Elite.green : Elite.grey;
             return (
-              <View key={r.team_id} style={[styles.powerRow, i > 0 && styles.divided, isMine && styles.mineRow]}>
+              <PreviewLink
+                key={r.team_id}
+                href={{ pathname: '/team/[id]', params: { id: String(r.team_id) } }}
+                menu={[{ title: 'Owner Profile', icon: 'person.crop.circle', onPress: () => openOwner(r.owner_id) }]}
+                style={[styles.powerRow, i > 0 && styles.divided, isMine && styles.mineRow]}>
                 <Hex width={44} color={color} image={photos.get(r.owner_id)} badge={photos.get(r.owner_id) ? r.power_rank : null}>
                   <Text style={[styles.powerRankText, { color: color === Elite.grey ? Elite.cream : color }]}>{r.power_rank}</Text>
                 </Hex>
@@ -687,7 +640,7 @@ function PowerWeek({ season }: { season: number | null }) {
                   </Text>
                 </View>
                 <Movement movement={r.movement} />
-              </View>
+              </PreviewLink>
             );
           })}
         </EliteCard>
@@ -969,7 +922,7 @@ export function HistorySection({ latestSeason }: { latestSeason: number | null }
     },
     {
       title: 'Awards',
-      description: "Every season's champion and awards, plus the all-time record book and leaderboards",
+      description: "Every season's champion, awards and stat awards, plus the all-time record book and leaderboards",
       onPress: () => latestSeason !== null && router.push({ pathname: '/awards/[season]', params: { season: String(latestSeason) } }),
     },
     {
@@ -1086,6 +1039,8 @@ export function ActivitySection({ season }: { season: number | null }) {
 
   return (
     <View style={styles.gap}>
+      {/* Open league polls, moved here from Teams (2026-12-09 hub cleanup). */}
+      {me?.active_league_id != null && <ActivePolls leagueId={me.active_league_id} />}
       <Text style={[eliteText.small, styles.center]}>Trades, waiver claims, adds and drops</Text>
       {items.length > 0 && (
         <View style={styles.tiles}>

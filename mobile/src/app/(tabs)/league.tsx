@@ -4,16 +4,15 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 
 import { TabFrame, useTabScrollRef } from '@/components/TabFrame';
 import { LeagueHub } from '@/components/league/LeagueHub';
-import { EliteChips, EliteTitle } from '@/components/elite/Elite';
 import { SeasonTabs } from '@/components/league/LeagueUI';
 import { SwipeBack } from '@/components/league/SwipeBack';
 import { RulesSection } from '@/components/league/RulesSection';
 import { ScheduleSection } from '@/components/league/ScheduleSection';
 import { ScoringSection } from '@/components/league/ScoringSection';
+import { EliteChips, EliteSegmented, EliteTitle } from '@/components/elite/Elite';
 import {
   ActivitySection,
   HistorySection,
-  LeagueOverview,
   PowerRankingsSection,
   RivalriesSection,
   StandingsSection,
@@ -35,8 +34,8 @@ const LEAGUE_SECTIONS = [
   { key: 'schedule', label: 'Schedule' },
   { key: 'powerRankings', label: 'Power Rankings' },
   { key: 'rivalries', label: 'Rivalries' },
-  { key: 'scoring', label: 'Scoring' },
-  { key: 'rules', label: 'Rules' },
+  { key: 'scoring', label: 'Rules & Scoring' },
+  { key: 'rules', label: 'Rules & Scoring' },
   { key: 'history', label: 'History' },
   { key: 'activity', label: 'Activity' },
 ] as const;
@@ -70,6 +69,24 @@ function eliteHeading(section: LeagueSectionKey, season: number | null): { kicke
   }
 }
 
+// Rules & Scoring (2026-12-09): one card on the hub, two tabs here.
+function RulesAndScoring({ initial, scrollTo }: { initial: 'rules' | 'scoring'; scrollTo: (y: number) => void }) {
+  const [tab, setTab] = useState<'rules' | 'scoring'>(initial);
+  return (
+    <View style={styles.rules}>
+      <EliteSegmented
+        options={[
+          { key: 'rules', label: 'Rulebook' },
+          { key: 'scoring', label: 'Scoring' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'rules' ? <RulesSection scrollTo={scrollTo} /> : <ScoringSection />}
+    </View>
+  );
+}
+
 function LeagueScreenContent() {
   // ?view=playoffs (+ a shared what-if's w) opens Standings → Playoffs;
   // &mode=path opens Your Path there (the playoff scenarios push).
@@ -82,7 +99,10 @@ function LeagueScreenContent() {
   // another pill; a newer link wins again.
   const linked = LEAGUE_SECTIONS.find((s) => s.key === params.section)?.key ?? null;
   const [choice, setChoice] = useState<{ forLink: string | null; key: LeagueSectionKey }>({ forLink: null, key: 'hub' });
-  const section: LeagueSectionKey = linked && choice.forLink !== linked ? linked : choice.key;
+  const picked: LeagueSectionKey = linked && choice.forLink !== linked ? linked : choice.key;
+  // The 2026-12-09 hub cleanup folded Teams into Power Rankings and
+  // Scoring into Rules; old links still land in the right place.
+  const section: LeagueSectionKey = picked === 'league' ? 'powerRankings' : picked === 'scoring' ? 'rules' : picked;
   const setSection = (key: LeagueSectionKey) => setChoice({ forLink: linked, key });
   // Each section is its own page on the web, so it's logged as one.
   const sectionRoute = LEAGUE_SECTION_ROUTES[section === 'hub' ? 'league' : section];
@@ -158,13 +178,13 @@ function LeagueScreenContent() {
               }}
             />
           )}
-          {section === 'league' && <LeagueOverview season={shownSeason} />}
           {section === 'standings' && <StandingsSection key={params.w ?? `${params.view ?? 'standings'}-${params.mode ?? ''}`} season={shownSeason} initialView={params.view} initialMode={params.mode} whatIf={params.w} />}
           {section === 'schedule' && <ScheduleSection key={shownSeason ?? 'schedule'} season={shownSeason} />}
           {section === 'powerRankings' && <PowerRankingsSection season={shownSeason} />}
           {section === 'rivalries' && <RivalriesSection />}
-          {section === 'scoring' && <ScoringSection />}
-          {section === 'rules' && <RulesSection scrollTo={(y) => scrollRef.current?.scrollTo({ y, animated: true })} />}
+          {section === 'rules' && (
+            <RulesAndScoring key={picked} initial={picked === 'scoring' ? 'scoring' : 'rules'} scrollTo={(y) => scrollRef.current?.scrollTo({ y, animated: true })} />
+          )}
           {section === 'history' && <HistorySection latestSeason={latest} />}
           {section === 'activity' && <ActivitySection season={latest} />}
         </View>
@@ -180,6 +200,7 @@ const styles = StyleSheet.create({
   sectionHead: { gap: Spacing.xs },
   back: { fontSize: 15, fontWeight: '600' },
   sectionTitle: { fontSize: 28, fontWeight: '800' },
+  rules: { gap: Spacing.lg },
 });
 
 export default function LeagueScreen() {

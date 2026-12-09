@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ANTON, Elite, EliteCard, EliteSegmented, StatTile, eliteText } from '@/components/elite/Elite';
+import { LiveWeekGames } from '@/components/league/Sections';
 import { Text } from '@/components/Text';
 import { LoadingState, MessageState, TeamAvatar } from '@/components/ui';
 import { haptics } from '@/lib/haptics';
@@ -13,7 +14,9 @@ import type { ScheduleMatchup, ScheduleSide, ScheduleWeek, SeasonSchedule } from
 // through Standings > Scores one week at a time. By Week is every game
 // of a week, opening on this one; My Season is your own run, top to
 // bottom. Headlines from the schedule builder (Season Opener, Rivalry
-// Week…) ride along on their games.
+// Week…) ride along on their games. Since 2026-12-09 it's also the
+// scoreboard: the week being played shows live scores, projections and
+// win chances (Standings lost its Scoreboard tab).
 
 const LIVE = Elite.green;
 const WIN = Elite.green;
@@ -64,14 +67,14 @@ export function ScheduleSection({ season }: { season: number | null }) {
           onChange={setView}
         />
       )}
-      {view === 'mine' && inLeague ? <MySeason data={q.data} ownerId={ownerId} /> : <ByWeek data={q.data} ownerId={ownerId} />}
+      {view === 'mine' && inLeague ? <MySeason data={q.data} ownerId={ownerId} /> : <ByWeek data={q.data} ownerId={ownerId} season={season} />}
     </View>
   );
 }
 
 // ---- By Week ----
 
-function ByWeek({ data, ownerId }: { data: SeasonSchedule; ownerId: number | null }) {
+function ByWeek({ data, ownerId, season }: { data: SeasonSchedule; ownerId: number | null; season: number | null }) {
   const opening = data.weeks.find((w) => w.week === data.current_week) ?? data.weeks.find((w) => w.status !== 'final') ?? data.weeks[data.weeks.length - 1];
   const [picked, setPicked] = useState(opening.week);
   const week = data.weeks.find((w) => w.week === picked) ?? opening;
@@ -131,9 +134,13 @@ function ByWeek({ data, ownerId }: { data: SeasonSchedule; ownerId: number | nul
         </Pressable>
       </EliteCard>
 
-      {mineFirst.map((m) => (
-        <GameCard key={m.matchup_id} matchup={m} week={week} records={data.records} mine={isMine(m, ownerId)} ownerId={ownerId} />
-      ))}
+      {week.status === 'live' && season !== null ? (
+        <LiveWeekGames season={season} week={week.week} />
+      ) : (
+        mineFirst.map((m) => (
+          <GameCard key={m.matchup_id} matchup={m} week={week} records={data.records} mine={isMine(m, ownerId)} ownerId={ownerId} />
+        ))
+      )}
     </View>
   );
 }

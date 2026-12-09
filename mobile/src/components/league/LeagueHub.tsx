@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { PlayoffWorld } from '@/lib/bracketEngine';
 import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -9,15 +10,22 @@ import { ordinal } from '@/lib/bracketEngine';
 import { haptics } from '@/lib/haptics';
 import { trackTap } from '@/lib/analytics';
 import { api } from '@/lib/api';
-import { useLeagueActivity, useMe, useMyWeek, usePowerRankingsTrend, useRivalries, useSchedule, useScoringCatalog, useSeasonTeams, useStandings } from '@/lib/queries';
+import { useLeagueActivity, useMe, useMyWeek, usePlayoffLive, usePlayoffWorld, usePowerRankingsTrend, useRivalries, useSchedule, useScoringCatalog, useStandings } from '@/lib/queries';
 import { scoringSummary } from '@/lib/scoringDisplay';
 import type { LeagueActivityItem } from '@/lib/types';
 
 // The League tab's front page (2026-10-22, League page mockup C): every
 // section as a card showing your own line from it, so nothing hides in
 // a scrolling chip row. Tapping a card opens that section.
+//
+// 2026-12-09 cleanup, 11 cards to 7: Teams folded into Power Rankings,
+// Scoring into Rules, Standings lost its Scoreboard (Schedule is the
+// scoreboard now), Analytics' awards moved to the Trophy Wall, and
+// Survivor (NFL-wide, not this league) is a slim row at the bottom.
+// Only the two cards about right now are full width, and Standings
+// changes with the season: your place, then your playoff game.
 
-export type HubSection = 'league' | 'standings' | 'schedule' | 'powerRankings' | 'rivalries' | 'scoring' | 'rules' | 'history' | 'activity';
+export type HubSection = 'standings' | 'schedule' | 'powerRankings' | 'rivalries' | 'rules' | 'history' | 'activity';
 
 const COLORS = {
   standings: '#4ade80',
@@ -25,8 +33,6 @@ const COLORS = {
   power: '#facc15',
   rivalries: '#ff8a3d',
   activity: '#4cc3ff',
-  teams: '#c084fc',
-  scoring: '#2dd4bf',
   rules: '#9aa3b2',
   history: '#f472b6',
   survivor: '#39ff14',
@@ -41,6 +47,38 @@ function describeMove(item: LeagueActivityItem): { title: string; detail: string
   if (item.added_player_name) return { title: `${who} added ${item.added_player_name}`, detail: item.source === 'waiver' ? 'Off waivers' : 'Latest pickup' };
   if (item.dropped_player_name) return { title: `${who} dropped ${item.dropped_player_name}`, detail: 'Latest drop' };
   return { title: who, detail: 'Latest move' };
+}
+
+/** Your line from the real bracket once it exists: your game this round,
+ *  or the champion once there is one. */
+function playoffLine(world: PlayoffWorld | null, ownerId: number | null, chances: Record<string, number>): { title: string; detail: string } | null {
+  if (!world || world.status !== 'live') return null;
+  const nameOf = (id: number | null) => world.teams.find((t) => t.team_id === id)?.name ?? 'TBD';
+  const myTeamId = world.teams.find((t) => t.owner_id === ownerId)?.team_id ?? null;
+  const title = world.games.find((g) => g.bracket === 'winners' && g.places?.[0] === 1);
+  if (title?.winner_team_id != null) {
+    return { title: title.winner_team_id === myTeamId ? 'You won the title' : `${nameOf(title.winner_team_id)} won it all`, detail: 'The final bracket and standings' };
+  }
+  const mine = world.games
+    .filter((g) => myTeamId !== null && (g.team_a_id === myTeamId || g.team_b_id === myTeamId))
+    .sort((a, b) => b.round - a.round)[0];
+  if (!mine) return { title: 'The playoffs are on', detail: 'The bracket, Your Path and What-If' };
+  const meA = mine.team_a_id === myTeamId;
+  const opp = nameOf(meA ? mine.team_b_id : mine.team_a_id);
+  const label = /^GmC/.test(mine.label) ? 'Consolation' : mine.label.replace(/ \d+$/, '');
+  const my = meA ? mine.score_a : mine.score_b;
+  const their = meA ? mine.score_b : mine.score_a;
+  if (mine.winner_team_id !== null) {
+    return { title: `${label}: ${mine.winner_team_id === myTeamId ? 'won' : 'lost'} vs ${opp}`, detail: 'Waiting on the next round · the bracket' };
+  }
+  const ca = chances[mine.code];
+  const chance = ca === undefined ? null : Math.round(meA ? ca : 100 - ca);
+  const started = (my ?? 0) + (their ?? 0) > 0;
+  const weeks = mine.weeks.length > 1 ? `Weeks ${mine.weeks[0]}–${mine.weeks[mine.weeks.length - 1]}` : `Week ${mine.weeks[0]}`;
+  return {
+    title: `${label} vs ${opp}`,
+    detail: started ? `${(my ?? 0).toFixed(1)}–${(their ?? 0).toFixed(1)}${chance !== null ? ` · ${chance}% to advance` : ''}` : `${weeks} · the bracket, Your Path and What-If`,
+  };
 }
 
 function HubCard({
@@ -92,7 +130,6 @@ export function LeagueHub({ season, onOpen }: { season: number | null; onOpen: (
   const trend = usePowerRankingsTrend(season).data ?? [];
   const rivalries = useRivalries().data ?? [];
   const activity = useLeagueActivity(season, 1).data ?? [];
-  const teams = useSeasonTeams(season).data ?? [];
   const scoring = useScoringCatalog().data;
 
   const myIndex = standings.findIndex((r) => r.team_id === teamId);
@@ -136,62 +173,62 @@ export function LeagueHub({ season, onOpen }: { season: number | null; onOpen: (
   const myEntries = survivor?.pools.flatMap((p) => p.mine) ?? [];
   const needing = myEntries.filter((m) => m.needs_pick).length;
   const aliveIn = survivor?.pools.filter((p) => p.mine.some((m) => m.alive)).length ?? 0;
-  const survivorTitle = needing ? `${needing} pick${needing === 1 ? '' : 's'} needed` : aliveIn ? `Alive in ${aliveIn} pool${aliveIn === 1 ? '' : 's'}` : null;
+  const survivorLine = needing ? `${needing} pick${needing === 1 ? '' : 's'} needed` : aliveIn ? `Alive in ${aliveIn} pool${aliveIn === 1 ? '' : 's'}` : 'Pick one NFL team a week';
+
+  // Standings follows the season: your place, then your playoff game.
+  const world = usePlayoffWorld(season).data ?? null;
+  const live = usePlayoffLive(season, world?.status === 'live').data ?? null;
+  const playoffs = playoffLine(world, ownerId, live?.games ?? {});
 
   return (
     <View style={styles.grid}>
       <HubCard
         wide
-        label="Standings"
+        label={playoffs ? 'Playoffs' : 'Standings'}
         color={COLORS.standings}
-        title={place ? `${ordinal(place)} · ${record}` : null}
-        detail="Scores · Table · Playoffs and What-If"
-        onPress={() => onOpen('standings')}
+        title={playoffs?.title ?? (place ? `${ordinal(place)} · ${record}` : null)}
+        detail={playoffs?.detail ?? 'The table, playoff picture and What-If'}
+        onPress={() =>
+          playoffs
+            ? router.navigate({ pathname: '/league', params: { section: 'standings', view: 'playoffs' } } as unknown as Href)
+            : onOpen('standings')
+        }
       />
       <HubCard
         wide
-        label="Schedule"
+        label="Schedule & Scores"
         color={COLORS.schedule}
         title={nextWeek && nextOpponent ? `Week ${nextWeek.week} · vs ${nextOpponent.owner_name ?? nextOpponent.team_name}` : null}
-        detail="Every week's matchups · your season"
+        detail={nextWeek?.status === 'live' ? 'Live scores and win chances for every game' : "Every week's games, live on game day"}
         onPress={() => onOpen('schedule')}
       />
-      <HubCard
-        wide
-        label="Survivor"
-        color={COLORS.survivor}
-        title={survivorTitle ?? 'New: survivor pools'}
-        detail="Pick one NFL team a week. Lose and you're out"
-        onPress={() => router.push('/survivor' as Href)}
-      />
-      <HubCard
-        wide
-        label="Season Analytics"
-        color={COLORS.analytics}
-        title="Who carried who"
-        detail="Every team's season: positions, lineups, luck, draft and career"
-        onPress={() => router.push('/analytics' as Href)}
-      />
-      <HubCard label="Power" color={COLORS.power} title={nowRank ? `#${nowRank}` : null} detail={moved} onPress={() => onOpen('powerRankings')} />
+      <HubCard label="Power Rankings" color={COLORS.power} title={nowRank ? `#${nowRank}` : null} detail={`${moved} · every team`} onPress={() => onOpen('powerRankings')} />
       <HubCard label="Rivalries" color={COLORS.rivalries} title={rivalName} detail={series} onPress={() => onOpen('rivalries')} />
+      <HubCard label="Activity" color={COLORS.activity} title={latest?.title ?? null} detail={latest?.detail ?? 'Trades, pickups and polls'} onPress={() => onOpen('activity')} />
+      <HubCard label="Analytics" color={COLORS.analytics} title="Who carried who" detail="Positions, lineups, luck, draft, career" onPress={() => router.push('/analytics' as Href)} />
+      <HubCard label="History" color={COLORS.history} title={null} detail="Recaps, the Trophy Wall, cards, draft grades" onPress={() => onOpen('history')} />
       <HubCard
-        wide
-        label="Activity"
-        color={COLORS.activity}
-        title={latest?.title ?? null}
-        detail={latest?.detail ?? 'Trades and pickups'}
-        onPress={() => onOpen('activity')}
-      />
-      <HubCard label="Teams" color={COLORS.teams} title={teams.length ? `${teams.length} teams` : null} detail="Owners and polls" onPress={() => onOpen('league')} />
-      <HubCard
-        label="Scoring"
-        color={COLORS.scoring}
+        label="Rules & Scoring"
+        color={COLORS.rules}
         title={scoring ? (scoringSummary(scoring)[0] ?? null) : null}
-        detail="Every stat and what it's worth"
-        onPress={() => onOpen('scoring')}
+        detail="The rulebook and every stat's value"
+        onPress={() => onOpen('rules')}
       />
-      <HubCard label="Rules" color={COLORS.rules} title={null} detail="Waivers, playoffs, house rules" onPress={() => onOpen('rules')} />
-      <HubCard label="History" color={COLORS.history} title={null} detail="Recaps, awards, cards" onPress={() => onOpen('history')} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Survivor pools. ${survivorLine}`}
+        onPress={() => {
+          haptics.select();
+          trackTap('league_hub.survivor');
+          router.push('/survivor' as Href);
+        }}
+        style={({ pressed }) => [styles.slim, pressed && styles.pressed]}>
+        <Text style={[styles.label, { color: COLORS.survivor }]}>Survivor</Text>
+        <Text style={styles.slimText} numberOfLines={1}>
+          {survivorLine}
+        </Text>
+        <Text style={styles.slimArrow}>›</Text>
+      </Pressable>
     </View>
   );
 }
@@ -208,4 +245,17 @@ const styles = StyleSheet.create({
   titleWide: { fontSize: 28, fontWeight: '800' },
   title: { fontSize: 18, fontWeight: '800' },
   detail: { color: 'rgba(255,255,255,0.6)', fontSize: 13 },
+  slim: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  slimText: { flex: 1, color: 'rgba(255,255,255,0.75)', fontSize: 14 },
+  slimArrow: { color: 'rgba(255,255,255,0.5)', fontSize: 20 },
 });

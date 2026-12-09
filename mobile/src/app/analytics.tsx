@@ -3,7 +3,6 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppRefreshControl } from '@/components/AppRefreshControl';
-import { AwardsTab } from '@/components/analytics/AwardsTab';
 import { BuildTab } from '@/components/analytics/BuildTab';
 import { CareerTab } from '@/components/analytics/CareerTab';
 import { Picker } from '@/components/analytics/kit';
@@ -25,14 +24,13 @@ const TABS = [
   { key: 'league', label: 'League' },
   { key: 'lineups', label: 'Lineups' },
   { key: 'luck', label: 'Luck' },
-  { key: 'awards', label: 'Awards' },
   { key: 'career', label: 'Career' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
 
 // Season Analytics (2026-12-07): every team's season, league-wide, live
 // all season — GET /seasons/{season}/analytics and /analytics/career.
-// ?tab= picks a tab (a link from the League hub or an awards push).
+// ?tab= picks a tab. Its awards moved to the Trophy Wall (2026-12-09).
 export default function AnalyticsScreen() {
   const params = useLocalSearchParams<{ tab?: string; season?: string }>();
   const seasons = useSeasons().data ?? [];
@@ -105,7 +103,6 @@ export default function AnalyticsScreen() {
           {tab === 'league' && <LeagueTab data={data} myTeamId={myTeam?.team_id ?? null} onOpenTeam={openTeam} />}
           {tab === 'lineups' && <LineupsTab data={data} myTeamId={myTeam?.team_id ?? null} />}
           {tab === 'luck' && <LuckTab data={data} myTeamId={myTeam?.team_id ?? null} />}
-          {tab === 'awards' && <AwardsTab data={data} myTeamId={myTeam?.team_id ?? null} />}
           <Text style={styles.footnote}>{`Regular season, weeks ${data.weeks[0]}–${data.weeks.at(-1)}. Updates as each week goes final.`}</Text>
         </View>
       )}
