@@ -46,7 +46,7 @@ export default async function RivalriesPage() {
         <p className="text-sm text-black/50 dark:text-white/50">No rivalries recorded.</p>
       ) : (
         <ul className="flex flex-col gap-4">
-          {orderForFightCard(rivalries).map(({ rivalry, main }) => (
+          {orderForFightCard(rivalries, me.owner_id).map(({ rivalry, main }) => (
             <li key={rivalry.id}>
               <RivalryCard rivalry={rivalry} main={main} myOwnerId={me.owner_id} photoByOwner={photoByOwner} />
             </li>
@@ -61,7 +61,7 @@ const TIER_HEAT: Record<string, number> = { Developing: 1, Historic: 2, Legendar
 
 // The Main Event: the closest series that's been played (the most
 // meetings breaks a tie), first on the card.
-function orderForFightCard(rivalries: Rivalry[]): { rivalry: Rivalry; main: boolean }[] {
+function orderForFightCard(rivalries: Rivalry[], myOwnerId: number | null): { rivalry: Rivalry; main: boolean }[] {
   const played = rivalries.filter((r) => r.all_time_wins_a + r.all_time_wins_b > 0);
   const main = played.reduce<Rivalry | null>((best, r) => {
     if (!best) return r;
@@ -72,7 +72,12 @@ function orderForFightCard(rivalries: Rivalry[]): { rivalry: Rivalry; main: bool
     return gap < bestGap || (gap === bestGap && games > bestGames) ? r : best;
   }, null);
   const rest = rivalries.filter((r) => r.id !== main?.id).map((r) => ({ rivalry: r, main: false }));
-  return main ? [{ rivalry: main, main: true }, ...rest] : rest;
+  const ordered = main ? [{ rivalry: main, main: true }, ...rest] : rest;
+  // Yours first, biggest first (2026-12-09, the app does the same).
+  const TIER: Record<string, number> = { Legendary: 0, Historic: 1, Developing: 2 };
+  const isMine = (r: Rivalry) => myOwnerId !== null && (r.owner_a_id === myOwnerId || r.owner_b_id === myOwnerId);
+  const mine = ordered.filter((o) => isMine(o.rivalry)).sort((a, b) => (TIER[a.rivalry.tier ?? ""] ?? 9) - (TIER[b.rivalry.tier ?? ""] ?? 9));
+  return [...mine, ...ordered.filter((o) => !isMine(o.rivalry))];
 }
 
 function RivalryCard({

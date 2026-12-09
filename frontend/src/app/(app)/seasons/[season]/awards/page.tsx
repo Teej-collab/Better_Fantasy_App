@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ShareButton } from "@/components/share/ShareButton";
 import { cookies } from "next/headers";
-import { getActiveLeagueName, getMe, getSeasonAwards, listSeasons } from "@/lib/api";
+import { getActiveLeagueName, getMe, getSeasonAnalytics, getSeasonAwards, listSeasons } from "@/lib/api";
+import { AwardsView } from "@/components/analytics/LeagueViews";
 import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
 import { NeedsLeagueCard } from "@/components/NeedsLeagueCard";
 import { SignInCard } from "@/components/SignInCard";
 import { ANTON, ELITE, EliteCard, EliteLabel, EliteSeasonChips, EliteTitle, Hex, initials } from "@/components/elite/Elite";
 import type { SeasonAward } from "@/lib/api";
-import { BackButton } from "@/components/BackButton";
 
 export async function generateMetadata({
   params,
@@ -39,15 +39,17 @@ export default async function SeasonAwardsPage({
     return <NeedsLeagueCard />;
   }
 
-  const [{ seasons }, { champion, awards }, activeLeagueName] = await Promise.all([
+  const [{ seasons }, { champion, awards }, activeLeagueName, stats] = await Promise.all([
     listSeasons(sessionCookie),
     getSeasonAwards(Number(season), sessionCookie),
     getActiveLeagueName(sessionCookie),
+    // The stat awards from Season Analytics (moved here 2026-12-09).
+    getSeasonAnalytics(Number(season), sessionCookie).catch(() => null),
   ]);
+  const myStatsTeam = stats?.teams.find((t) => t.owner_id === me.owner_id)?.team_id ?? null;
 
   return (
     <div className="flex flex-col gap-4">
-      <BackButton fallbackHref="/history" label="History" />
       <LeagueSubNav active="history" awardsHref={`/seasons/${season}/awards`} activeLeagueName={activeLeagueName} />
       <EliteTitle kicker={`The ${season}`} title="Trophy Wall" />
       <EliteSeasonChips
@@ -96,6 +98,7 @@ export default async function SeasonAwardsPage({
           <TrophyWall awards={awards} />
         </>
       )}
+      {stats && stats.highlights.length > 0 && <AwardsView data={stats} myTeamId={myStatsTeam} bare />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { awardsHrefFor, getActiveLeagueName, getMe, listSeasons, safeLatestSeason } from "@/lib/api";
+import { awardsHrefFor, getActiveLeagueName, getChugEnabledServer, getCurrentWeek, getMe, listSeasons, safeLatestSeason } from "@/lib/api";
 import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
 import { NeedsLeagueCard } from "@/components/NeedsLeagueCard";
 import { SignInCard } from "@/components/SignInCard";
@@ -42,26 +42,41 @@ export default async function HistoryPage() {
     return <NeedsLeagueCard />;
   }
 
-  const [{ seasons }, activeLeagueName] = await Promise.all([listSeasons(sessionCookie), getActiveLeagueName(sessionCookie)]);
+  const [{ seasons }, activeLeagueName, chugEnabled] = await Promise.all([
+    listSeasons(sessionCookie),
+    getActiveLeagueName(sessionCookie),
+    getChugEnabledServer(sessionCookie).catch(() => false),
+  ]);
   const latestSeason = safeLatestSeason(seasons);
   const awardsHref = awardsHrefFor(latestSeason);
+  // The last finished week's recap (each recap steps to the others), the
+  // same tile the app's History opens with.
+  const currentWeek = latestSeason !== null ? await getCurrentWeek(latestSeason).then((r) => r.current_week).catch(() => null) : null;
+  const recapWeek = currentWeek != null ? Math.max(1, currentWeek - 1) : null;
 
+  // The app's History tiles, in its order (2026-12-09 parity pass):
+  // Weekly Recaps, the Trophy Wall, Player Cards, Chug (only with the
+  // chug rule on) and Draft Grades.
   const tiles: { href: string; title: string; description: string }[] = [
+    ...(latestSeason !== null && recapWeek !== null
+      ? [{ href: `/seasons/${latestSeason}/weeks/${recapWeek}/recap`, title: "Weekly Recaps", description: "Every week's story of the league, written up after the Tuesday flip" }]
+      : []),
     {
       href: awardsHref,
-      title: "Awards",
-      description: "Every season's champion and awards, plus the all-time record book and leaderboards",
+      title: "Trophy Wall",
+      description: "Every season's champion, awards and stat awards, plus the all-time record book",
     },
     {
       href: "/players",
       title: "Player Cards",
       description: "Every owner who's ever been in the league — career stats and a trading card per season",
     },
-    {
-      href: "/chug",
-      title: "Chug",
-      description: "The lifetime leaderboard — who's completed the most, who still owes",
-    },
+    ...(chugEnabled
+      ? [{ href: "/chug", title: "Chug", description: "The lifetime leaderboard — who's completed the most, who still owes" }]
+      : []),
+    ...(latestSeason !== null
+      ? [{ href: `/seasons/${latestSeason}/draft`, title: "Draft Grades", description: "Every team's draft grade and recap, plus the full draft board" }]
+      : []),
   ];
 
   return (
@@ -69,10 +84,10 @@ export default async function HistoryPage() {
       <LeagueSubNav active="history" awardsHref={awardsHref} activeLeagueName={activeLeagueName} />
       <div>
         <h1 className="text-2xl font-semibold">History</h1>
-        <p className="text-sm text-black/60 dark:text-white/60">The league&apos;s past — awards, trading cards, and Chug.</p>
+        <p className="text-sm text-black/60 dark:text-white/60">The league&apos;s past — recaps, the Trophy Wall, trading cards and draft grades.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {tiles.map((tile) => (
           <Link
             key={tile.href}

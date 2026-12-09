@@ -1,52 +1,17 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { cookies } from "next/headers";
-import { awardsHrefFor, getActiveLeagueName, getMe, getScoringCatalogServer, listSeasons, safeLatestSeason } from "@/lib/api";
-import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
-import { NeedsLeagueCard } from "@/components/NeedsLeagueCard";
-import { SignInCard } from "@/components/SignInCard";
+import { getScoringCatalogServer } from "@/lib/api";
 import { SECTION_COLORS, panelGlowStyle } from "@/lib/sectionColors";
 import { detailLabel, pointsLabel, scoredGroups, scoringSummary } from "@/lib/scoringDisplay";
 
-export const metadata: Metadata = { title: "Scoring — The Weekend" };
-
-// League → Scoring (2026-10-22): the league's full scoring rules, the
-// way ESPN's league settings page lists them. Read-only; the
-// commissioner changes them in Commissioner Tools → Scoring. Lives
-// under Rules in the sub-nav.
-
-export default async function ScoringPage() {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get("session")?.value;
-  const me = await getMe(sessionCookie);
-  if (!me) {
-    return (
-      <div className="flex justify-center py-6">
-        <SignInCard />
-      </div>
-    );
-  }
-  if (me.active_league_id === null) {
-    return <NeedsLeagueCard />;
-  }
-
-  const [catalog, { seasons }, activeLeagueName] = await Promise.all([
-    getScoringCatalogServer(sessionCookie),
-    listSeasons(sessionCookie),
-    getActiveLeagueName(sessionCookie),
-  ]);
-  const latestSeason = safeLatestSeason(seasons);
-
+/**
+ * The league's full scoring rules, the way ESPN's league settings page
+ * lists them (2026-10-22). Read-only; the commissioner changes them in
+ * Commissioner Tools → Scoring. Since the 2026-12-09 hub cleanup it is
+ * the Scoring tab of Rules & Scoring (/rules?tab=scoring), as in the app.
+ */
+export async function ScoringPanel({ sessionCookie }: { sessionCookie: string | undefined }) {
+  const catalog = await getScoringCatalogServer(sessionCookie);
   return (
     <div className="flex flex-col gap-5">
-      <LeagueSubNav active="rules" awardsHref={awardsHrefFor(latestSeason)} activeLeagueName={activeLeagueName} />
-      <div className="flex flex-col gap-1">
-        <Link href="/rules" className="text-sm text-black/50 hover:underline dark:text-white/50">
-          ‹ Rules
-        </Link>
-        <h1 className="text-2xl font-semibold">Scoring</h1>
-      </div>
-
       {!catalog ? (
         <p className="text-sm text-black/50 dark:text-white/50">Couldn&apos;t load the scoring rules. Try again in a minute.</p>
       ) : (

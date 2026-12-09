@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { awardsHrefFor, getChugRuleNameServer, listSeasons, safeLatestSeason } from "@/lib/api";
+import { getActiveLeagueName, getChugRuleNameServer, getMe, listSeasons, safeLatestSeason } from "@/lib/api";
+import { LeagueSettingsRules } from "@/components/league/LeagueSettingsRules";
+import { EliteSegLinks, EliteTitle } from "@/components/elite/Elite";
+import { ScoringPanel } from "@/components/league/ScoringPanel";
 import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
 import { NAV_ACCENT } from "@/lib/navDestinations";
 
-export const metadata: Metadata = { title: "Rules — The Weekend" };
+export const metadata: Metadata = { title: "Rules & Scoring — The Weekend" };
 
 // The app's single accent (lib/navDestinations.ts's NAV_ACCENT — same
 // value the nav bar and every other content panel now read) — every
@@ -15,6 +18,9 @@ export const metadata: Metadata = { title: "Rules — The Weekend" };
 // lime; collapsed onto the shared accent 2026-08-31 along with the
 // nav/panel redesign.
 const ACCENT_GLOW = NAV_ACCENT;
+
+// The league whose written rulebook this page is.
+const ORIGINAL_LEAGUE_ID = 1;
 
 type RuleLink = { id: string; emoji: string; title: string };
 
@@ -35,16 +41,52 @@ const TOC: RuleLink[] = [
   { id: "commissioner", emoji: "⚖️", title: "Commissioner Clause" },
 ];
 
-export default async function RulesPage() {
+export default async function RulesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const sessionCookie = (await cookies()).get("session")?.value;
-  const { seasons } = await listSeasons(sessionCookie);
+  const [{ seasons }, { tab }, activeLeagueName] = await Promise.all([listSeasons(sessionCookie), searchParams, getActiveLeagueName(sessionCookie)]);
   const latestSeason = safeLatestSeason(seasons);
+  // Rules & Scoring (2026-12-09 hub cleanup, as in the app): the
+  // rulebook, and the league's scoring as the second tab.
+  const tabs = (
+    <EliteSegLinks
+      tabs={[
+        { key: "rules", label: "Rulebook", href: "/rules" },
+        { key: "scoring", label: "Scoring", href: "/rules?tab=scoring" },
+      ]}
+      active={tab === "scoring" ? "scoring" : "rules"}
+    />
+  );
+  if (tab === "scoring") {
+    return (
+      <div className="flex flex-col gap-4">
+        <LeagueSubNav active="rules" activeLeagueName={activeLeagueName} />
+        <EliteTitle kicker={latestSeason !== null ? `The ${latestSeason}` : null} title="Rules & Scoring" />
+        {tabs}
+        <ScoringPanel sessionCookie={sessionCookie} />
+      </div>
+    );
+  }
+  // Only the original Weekend League has a written rulebook; every other
+  // league's rules come from its settings (the app does the same).
+  const me = await getMe(sessionCookie);
+  if (me && me.active_league_id !== ORIGINAL_LEAGUE_ID) {
+    return (
+      <div className="flex flex-col gap-4">
+        <LeagueSubNav active="rules" activeLeagueName={activeLeagueName} />
+        <EliteTitle kicker={latestSeason !== null ? `The ${latestSeason}` : null} title="Rules & Scoring" />
+        {tabs}
+        <LeagueSettingsRules me={me} leagueName={activeLeagueName} sessionCookie={sessionCookie} />
+      </div>
+    );
+  }
   // The league's own name for its chug rule (The Weekend Rule by default).
   const ruleName = await getChugRuleNameServer(sessionCookie);
 
   return (
     <div className="flex flex-col gap-6">
-      <LeagueSubNav active="rules" awardsHref={awardsHrefFor(latestSeason)} />
+      <LeagueSubNav active="rules" activeLeagueName={activeLeagueName} />
+      <EliteTitle kicker={latestSeason !== null ? `The ${latestSeason}` : null} title="Rules & Scoring" />
+      {tabs}
       {/* Same soft brand-colored wash as the signed-in homepage
           (.home-ambient, (home)/page.tsx) — reused here rather than
           redefined so this page reads as part of the same design
@@ -52,7 +94,7 @@ export default async function RulesPage() {
       <div className="home-ambient" aria-hidden />
 
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">2026 Official Rulebook</h1>
+        <h2 className="text-2xl font-semibold">2026 Official Rulebook</h2>
         <p className="text-sm text-black/50 dark:text-white/50">Commissioner&apos;s Office</p>
       </div>
 

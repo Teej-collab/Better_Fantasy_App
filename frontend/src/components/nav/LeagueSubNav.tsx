@@ -1,119 +1,84 @@
+"use client";
+
 import Link from "next/link";
-import {
-  DESTINATIONS,
-  DESTINATION_HREF,
-  LEAGUE_SUBNAV_ORDER,
-  LEAGUE_SUBNAV_PRIMARY,
-  NAV_ACCENT,
-  type DestinationKey,
-} from "@/lib/navDestinations";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import type { DestinationKey } from "@/lib/navDestinations";
+import { LEAGUE_SECTIONS, sectionForPath } from "@/lib/leagueSections";
 import { LeagueSwitcher } from "@/components/nav/LeagueSwitcher";
+import { ELITE } from "@/components/elite/Elite";
+import { useInLeagueFrame } from "@/components/nav/LeagueFrame";
 
 export type LeagueTab = Exclude<DestinationKey, "team" | "home" | "matchups" | "chat" | "keepers" | "freeAgents" | "warRoom">;
 
-// "League" reads fine as a top-level destination, but repeating the
-// same word as the first tab *inside* the page you already tapped
-// "League" to reach ("League > League") is redundant — this is the
-// only label override any tab here needs.
-const LABEL_OVERRIDE: Partial<Record<LeagueTab, string>> = {
-  league: "Overview",
-};
-
 /**
- * Rendered manually at the top of each League-family page (League,
- * Standings, Player Cards, Awards, Rivalries, Rules, Chug, Power
- * Rankings) rather than via a shared route-group layout — keeps this
- * additive (one line per page) instead of restructuring how those
- * routes are organized. No usePathname() needed: each page already
- * knows which tab it is, so `active` is just passed in directly.
- * `‹ League` only shows on mobile (sm:hidden) — desktop already has
- * "League" one click away in the primary header, this is purely the
- * mobile "how do I get back" affordance from spec §23.
+ * The League section's phone navigation (2026-12-09 hub cleanup): "‹
+ * League" back to the front page and ONE scrolling row of section chips,
+ * the current one lit and scrolled into view — it replaced two rows of
+ * nine pill tabs that squeezed every label. Inside the League frame
+ * (app/(app)/(league)/layout.tsx) a laptop or desktop has the rail
+ * instead, so this hides there; on pages outside it (the Trophy Wall,
+ * Player Cards, Chug, the draft board) it shows at every width.
  *
- * Two fixed rows since 2026-09-02 (row split rebalanced 2026-09-03
- * from 4+2 to 3+3, then 2026-09-15 to 3+4 once "activity" was added):
- * LEAGUE_SUBNAV_PRIMARY (lib/navDestinations.ts) is row 1, everything
- * else in LEAGUE_SUBNAV_ORDER is row 2 — both always visible, no
- * collapse/toggle. (A "More" toggle briefly stood in for row 2 the
- * same day it was introduced; replaced with a second static row per
- * the owner's own follow-up call — a fixed row you can always see
- * beats a hidden one you have to tap open.) Each row renders as a
- * fixed grid-cols-N matching its own tab count, not flex-wrap, so it's
- * always exactly one line regardless of device — see the grid comment
- * below for why flex-wrap couldn't guarantee that.
+ * `active` and `awardsHref` are kept for the pages that pass them; the
+ * current section now comes from the path (lib/leagueSections.ts).
  */
 export function LeagueSubNav({
-  active,
-  awardsHref,
   activeLeagueName,
 }: {
-  active: LeagueTab;
-  awardsHref: string;
-  // Null/omitted for a signed-out visitor or one with no active league
-  // yet (NeedsLeagueCard/SignInCard handle those states before this
-  // ever renders in practice). Renders as LeagueSwitcher below, not a
-  // plain label — a member of more than one league can switch right
-  // from here instead of navigating to /leagues first (2026-09).
+  active?: LeagueTab;
+  awardsHref?: string;
   activeLeagueName?: string | null;
 }) {
-  // awardsAllTime's href is derived from awardsHref the same reason
-  // awards' own is passed in rather than living in DESTINATION_HREF —
-  // both depend on the latest season, which this component doesn't
-  // know on its own. Used to be reachable only two taps deep (League ->
-  // Awards -> the All-Time Records tab inside SeasonTabs) — 2026-08-31
-  // audit.
-  const tabs = (LEAGUE_SUBNAV_ORDER as LeagueTab[]).map((key) => ({
-    key,
-    href: key === "awards" ? awardsHref : key === "awardsAllTime" ? `${awardsHref}/all-time` : DESTINATION_HREF[key]!,
-  }));
-  const primaryTabs = tabs.filter((tab) => LEAGUE_SUBNAV_PRIMARY.has(tab.key));
-  const secondaryTabs = tabs.filter((tab) => !LEAGUE_SUBNAV_PRIMARY.has(tab.key));
+  const pathname = usePathname();
+  const inFrame = useInLeagueFrame();
+  const current = sectionForPath(pathname);
+  const row = useRef<HTMLElement>(null);
 
-  function tabLink(tab: { key: LeagueTab; href: string }) {
-    return (
-      <Link
-        key={tab.key}
-        href={tab.href}
-        aria-current={tab.key === active ? "page" : undefined}
-        className="neon-navlink flex w-full items-center justify-center truncate rounded-full px-2 py-1.5 text-xs font-medium sm:px-3 sm:text-sm"
-        style={{
-          ["--nav-color" as string]: NAV_ACCENT,
-          ["--nav-color-cosmic" as string]: DESTINATIONS[tab.key].color,
-        }}
-      >
-        {LABEL_OVERRIDE[tab.key] ?? DESTINATIONS[tab.key].label}
-      </Link>
-    );
-  }
+  useEffect(() => {
+    const el = row.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    // Scroll only the chip row, never the page.
+    if (el && row.current) row.current.scrollLeft = el.offsetLeft - row.current.clientWidth / 2 + el.clientWidth / 2;
+  }, [pathname]);
 
   return (
-    <div className="mb-4 flex flex-col gap-2">
+    <div className={`mb-2 flex flex-col gap-3 ${inFrame ? "lg:hidden" : ""}`}>
       <div className="flex items-center justify-between gap-2">
-        <Link
-          href="/league"
-          className="flex w-fit items-center gap-1 text-sm text-black/50 sm:hidden dark:text-white/50"
-        >
-          ‹ League
-        </Link>
+        {current !== "overview" ? (
+          <Link href="/league" className="text-sm font-medium" style={{ color: ELITE.soft }}>
+            ‹ League
+          </Link>
+        ) : (
+          <span />
+        )}
         {activeLeagueName && <LeagueSwitcher activeLeagueName={activeLeagueName} />}
       </div>
-      <nav aria-label="League sections" className="flex flex-col gap-1.5">
-        {/* Fixed grid, not flex-wrap — flex-wrap's row-break point
-            depends on each pill's rendered text width, which doesn't
-            scale monotonically with viewport width (iOS font metrics/
-            text-size-adjust can make a *wider* phone wrap *more* than a
-            narrower one — confirmed 2026-09-03 from two real devices
-            showing 3 rows vs. 2 rows for identical markup). A grid row
-            sized to its own tab count is structurally always exactly
-            one row regardless of device, since grid doesn't add rows
-            until item count exceeds column count. Each pill fills its
-            cell (w-full) and truncates as a safety net rather than
-            sizing to its own content. */}
-        <div className={`grid gap-1 ${primaryTabs.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>{primaryTabs.map(tabLink)}</div>
-        <div className={`grid gap-1 ${secondaryTabs.length === 5 ? "grid-cols-5" : secondaryTabs.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
-          {secondaryTabs.map(tabLink)}
-        </div>
+      {current !== "overview" && (
+      <nav
+        ref={row}
+        aria-label="League sections"
+        className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
+      >
+        {LEAGUE_SECTIONS.map((s) => {
+          const on = s.key === current;
+          return (
+            <Link
+              key={s.key}
+              href={s.href}
+              aria-current={on ? "page" : undefined}
+              className="shrink-0 rounded-full border px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap transition-colors"
+              style={
+                on
+                  ? { background: ELITE.cream, color: "#0b0d10", borderColor: ELITE.cream }
+                  : { color: "rgba(245,244,236,0.8)", borderColor: "rgba(255,255,255,0.12)" }
+              }
+            >
+              {s.label}
+            </Link>
+          );
+        })}
       </nav>
+      )}
     </div>
   );
 }

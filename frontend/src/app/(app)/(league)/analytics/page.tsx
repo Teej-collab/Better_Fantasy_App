@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 
 import { CareerView } from "@/components/analytics/CareerView";
 import { PickerLinks } from "@/components/analytics/kit";
-import { AwardsView, LeagueView, LineupsView, LuckView } from "@/components/analytics/LeagueViews";
+import { LeagueView, LineupsView, LuckView } from "@/components/analytics/LeagueViews";
 import { BuildView, TeamView } from "@/components/analytics/TeamViews";
 import { EliteSeasonChips, EliteTitle } from "@/components/elite/Elite";
 import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
@@ -28,7 +28,6 @@ const TABS = [
   { key: "league", label: "League" },
   { key: "lineups", label: "Lineups" },
   { key: "luck", label: "Luck" },
-  { key: "awards", label: "Awards" },
   { key: "career", label: "Career" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -124,7 +123,6 @@ export default async function AnalyticsPage({
           {tab === "league" && <LeagueView data={data} myTeamId={myTeam?.team_id ?? null} teamHref={(id) => hrefFor({ tab: "team", season, team: id })} />}
           {tab === "lineups" && <LineupsView data={data} myTeamId={myTeam?.team_id ?? null} />}
           {tab === "luck" && <LuckView data={data} myTeamId={myTeam?.team_id ?? null} />}
-          {tab === "awards" && <AwardsView data={data} myTeamId={myTeam?.team_id ?? null} />}
           <p className="text-center text-[11px] text-white/50">{`Regular season, weeks ${data.weeks[0]}–${data.weeks.at(-1)}. Updates as each week goes final.`}</p>
         </>
       )}

@@ -980,12 +980,13 @@ type DiscoveryTile = { href: string; label: string; description: string; color: 
 // newly-added one (like Power Rankings was) doesn't silently show up
 // with blank/missing copy.
 const DISCOVER_DESCRIPTIONS: Partial<Record<DestinationKey, string>> = {
-  standings: "Full league standings and records",
-  schedule: "Every week's matchups, and your own season",
+  standings: "The table, the playoff bracket and What-If",
+  schedule: "Every week's games, live scores on game day",
   rivalries: "All-time rivalry history and grudges",
-  rules: "Scoring, roster, and league settings",
-  powerRankings: "Who's actually good this week, plus Luck and Strength of Schedule",
-  history: "Awards, trading cards, and the lifetime Chug leaderboard",
+  rules: "The rulebook and what every stat is worth",
+  powerRankings: "Every team, ranked, plus Luck and Strength of Schedule",
+  activity: "Trades, pickups and league polls",
+  history: "Recaps, the Trophy Wall, trading cards and the Chug leaderboard",
   analytics: "Who carried who, lineup IQ, luck, the draft and every career",
 };
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { cookies } from "next/headers";
 import {
   awardsHrefFor,
@@ -7,8 +8,10 @@ import {
   getLatestPowerRankingsWeek,
   getMe,
   getSeasonPowerRankingsTrend,
+  getLatestPowerRankings,
   getWeekPowerRankings,
   listOwners,
+  listTeamsServer,
   listSeasons,
   safeLatestSeason,
     type WeekPowerRanking,
@@ -19,6 +22,7 @@ import { SignInCard } from "@/components/SignInCard";
 import { ShareButton } from "@/components/share/ShareButton";
 import { ANTON, ELITE, EliteCard, EliteSeasonChips, EliteSegLinks, EliteTitle, Hex, PodiumBoard, StatTile } from "@/components/elite/Elite";
 import { EliteClimb } from "@/components/elite/EliteClimb";
+import { TeamsHive } from "@/components/league/TeamsHive";
 
 export const metadata: Metadata = { title: "Power Rankings — The Weekend" };
 
@@ -66,11 +70,24 @@ export default async function PowerRankingsPage({
   const view: View = rawView === "trend" || rawView === "all-time" ? rawView : "week";
   const latestSeason = safeLatestSeason(seasons);
   const season = rawSeason ? Number(rawSeason) : latestSeason;
+  // The Hive heads the page (it was the Teams page until the 2026-12-09
+  // hub cleanup).
+  const [{ teams }, { rankings: latestRanks }, { owners }] = await Promise.all([
+    season !== null ? listTeamsServer(sessionCookie, season).catch(() => ({ teams: [] })) : Promise.resolve({ teams: [] }),
+    season !== null ? getLatestPowerRankings(season, sessionCookie).catch(() => ({ rankings: [] })) : Promise.resolve({ rankings: [] }),
+    listOwners(sessionCookie).catch(() => ({ owners: [] })),
+  ]);
+  const hivePhotos = new Map(owners.filter((o) => o.logo_url).map((o) => [o.owner_id, o.logo_url!]));
+  const hiveRanks = new Map(latestRanks.map((r) => [r.team_id, r.power_rank]));
 
   return (
     <div className="flex flex-col gap-4">
       <LeagueSubNav active="powerRankings" awardsHref={awardsHrefFor(latestSeason)} activeLeagueName={activeLeagueName} />
       <EliteTitle kicker={view === "all-time" ? "The All-Time" : season !== null ? `The ${season}` : "The"} title="Power Rankings" />
+
+      {view !== "all-time" && (
+        <TeamsHive teams={teams} rankByTeam={hiveRanks} photoByOwner={hivePhotos} myOwnerId={me.owner_id} leagueId={me.active_league_id} />
+      )}
 
       <EliteSegLinks tabs={VIEW_TABS.map((t) => ({ ...t, href: hrefFor(t.key, season ?? undefined) }))} active={view} />
 
@@ -208,7 +225,12 @@ async function WeekView({
             const mine = r.owner_id === myOwnerId;
             const color = mine ? ELITE.orange : r.power_rank <= 4 ? ELITE.green : ELITE.grey;
             return (
-              <div key={r.team_id} className="flex items-center gap-3 border-t border-white/[0.06] px-3.5 py-3 first:border-t-0" style={mine ? { background: "rgba(255,122,26,.10)" } : undefined}>
+              <Link
+                key={r.team_id}
+                href={`/teams/${r.team_id}`}
+                className="flex items-center gap-3 border-t border-white/[0.06] px-3.5 py-3 transition-colors first:border-t-0 hover:bg-white/[0.03]"
+                style={mine ? { background: "rgba(255,122,26,.10)" } : undefined}
+              >
                 <Hex size={44} color={color} rim={2} image={photoByOwner.get(r.owner_id)} badge={photoByOwner.has(r.owner_id) ? r.power_rank : null}>
                   <span className={`${ANTON} text-xl`} style={{ color: color === ELITE.grey ? ELITE.cream : color }}>
                     {r.power_rank}
@@ -241,7 +263,7 @@ async function WeekView({
                   </p>
                 </div>
                 <Movement movement={r.movement} />
-              </div>
+              </Link>
             );
           })}
         </EliteCard>

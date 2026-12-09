@@ -823,7 +823,16 @@ export function RivalriesSection() {
     const bestGames = best.all_time_wins_a + best.all_time_wins_b;
     return gap < bestGap || (gap === bestGap && games > bestGames) ? r : best;
   }, null);
-  const ordered = main ? [main, ...rivalries.filter((r) => r.id !== main.id)] : rivalries;
+  // Yours first, biggest first (2026-12-09, the website does the same),
+  // then the Main Event and the rest.
+  const ownerId = useMe().data?.owner_id ?? null;
+  const TIER: Record<string, number> = { Legendary: 0, Historic: 1, Developing: 2 };
+  const mine = rivalries
+    .filter((r) => ownerId !== null && (r.owner_a_id === ownerId || r.owner_b_id === ownerId))
+    .sort((a, b) => (TIER[a.tier ?? ''] ?? 9) - (TIER[b.tier ?? ''] ?? 9));
+  const mineIds = new Set(mine.map((r) => r.id));
+  const others = rivalries.filter((r) => !mineIds.has(r.id));
+  const ordered = [...mine, ...(main && !mineIds.has(main.id) ? [main, ...others.filter((r) => r.id !== main.id)] : others)];
   return (
     <View style={styles.gap}>
       <Text style={[eliteText.small, styles.center]}>Every rivalry, all-time series</Text>

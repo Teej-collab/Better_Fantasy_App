@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { sectionForPath } from "@/lib/leagueSections";
 
 /**
  * Only used by app/(app)/layout.tsx — /weekend lives outside that route
@@ -90,8 +91,11 @@ export function PageShell({ children, tickerAbove = false }: { children: ReactNo
       </main>
     );
   }
+  // The League section (2026-12-09) puts a rail beside the page on a
+  // laptop or desktop, so it gets the extra width for it.
+  const width = sectionForPath(pathname) ? "max-w-5xl lg:max-w-7xl" : "max-w-5xl";
   return (
-    <main className={`wl-page-shell${tickerAboveClass} safe-px mx-auto w-full max-w-5xl flex-1 py-6 pb-24 sm:pb-6`}>
+    <main className={`wl-page-shell${tickerAboveClass} safe-px mx-auto w-full ${width} flex-1 py-6 pb-24 sm:pb-6`}>
       {children}
     </main>
   );

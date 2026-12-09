@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 import { SEG_OFF, SEG_ON, SEG_WRAP } from "@/components/elite/Elite";
 
-const TABS = ["Scoreboard", "Standings", "Playoffs"] as const;
+// Scoreboard moved to Schedule & Scores (2026-12-09 hub cleanup, as in
+// the app): the week being played shows live there.
+const TABS = ["Standings", "Playoffs"] as const;
 type Tab = (typeof TABS)[number];
 
 // Real ESPN League tab's own segmented control (reference video,
@@ -15,12 +17,10 @@ type Tab = (typeof TABS)[number];
 // switching tabs is instant with no loading state of its own.
 export function StandingsViewTabs({
   standings,
-  scoreboard,
   playoffs,
   initialTab = "Standings",
 }: {
   standings: ReactNode;
-  scoreboard: ReactNode;
   playoffs: ReactNode | null;
   /** Standings unless a link asked for another (?view=playoffs). */
   initialTab?: Tab;
@@ -39,7 +39,6 @@ export function StandingsViewTabs({
       </div>
 
       {active === "Standings" && standings}
-      {active === "Scoreboard" && scoreboard}
       {active === "Playoffs" && playoffs}
     </div>
   );

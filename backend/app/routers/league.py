@@ -29,6 +29,7 @@ from app.domain import playoff_live
 from app.domain import playoff_paths as playoff_paths_domain
 from app.domain import playoff_scenarios
 from app.domain import league_activity as league_activity_domain
+from app.domain import league_hub
 from app.domain.headshots import headshot_url
 from app.domain.league_ticker import get_week_ticker_data
 from app.domain.matchup_context import build_matchup_detail, build_week_matchup_context
@@ -99,6 +100,20 @@ async def league_activity(
     async with pool.acquire() as conn:
         items = await league_activity_domain.get_league_activity(conn, season, league_id, limit)
     return {"items": items}
+
+
+@router.get("/seasons/{season}/league-hub")
+async def league_hub_lines(
+    season: int, request: Request, league_id: int = Depends(require_league_access), pool=Depends(get_pool)
+):
+    """Your line from every League section in one call (app/domain/
+    league_hub.py) — the website's League rail and front page."""
+    from app.auth.league_context import resolve_owner_id
+
+    payload = optional_session_payload(request)
+    async with pool.acquire() as conn:
+        owner_id = await resolve_owner_id(conn, payload) if payload else None
+        return await league_hub.build_league_hub(conn, season, league_id, owner_id)
 
 
 @router.get("/seasons/{season}/playoffs/bracket")

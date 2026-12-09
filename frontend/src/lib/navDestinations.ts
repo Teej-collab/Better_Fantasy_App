@@ -60,10 +60,10 @@ export const DESTINATIONS: Record<DestinationKey, Destination> = {
   // "Overview" tab, and indigo in SECTION_COLORS/the League page's own
   // panel glow — indigo wins since it never collided with anything else.
   league: { key: "league", label: "League", color: "#6366f1" },
-  standings: { key: "standings", label: "Standings", color: "#0ea5e9" },
+  standings: { key: "standings", label: "Standings & Playoffs", color: "#0ea5e9" },
   // The season week by week (2026-11-08); indigo-violet, clear of
   // Standings' sky and Power Rankings' blue.
-  schedule: { key: "schedule", label: "Schedule", color: "#818cf8" },
+  schedule: { key: "schedule", label: "Schedule & Scores", color: "#818cf8" },
   matchups: { key: "matchups", label: "Matchup", color: "#ec4899" },
   playerCards: { key: "playerCards", label: "Player Cards", color: "#22d3ee" },
   // The primary nav's "Players" tab (-> /free-agents) and LeagueSubNav's
@@ -84,7 +84,7 @@ export const DESTINATIONS: Record<DestinationKey, Destination> = {
   // hardcoded copy — colliding with My Team, which also renders at the
   // same time in the header. Lime frees purple back to being
   // exclusively My Team's.
-  rules: { key: "rules", label: "Rules", color: "#84cc16" },
+  rules: { key: "rules", label: "Rules & Scoring", color: "#84cc16" },
   // Was pink in LeagueSubNav specifically — colliding with Matchups,
   // which renders in the primary nav at the same time. Unifies onto
   // SECTION_COLORS' existing amber instead.
@@ -249,16 +249,18 @@ export function isValidNavOrder(order: string[]): order is DestinationKey[] {
 // free-agent adds/drops) makes this 7 rather than the previous even 6
 // — LeagueSubNav.tsx's secondary row grid goes to 4 columns to match
 // (its own comment has the details); the primary row (3) is untouched.
+// The League section's order (2026-12-09 hub cleanup) — the same as
+// lib/leagueSections.ts, which the rail and chip row draw from.
 export const LEAGUE_SUBNAV_ORDER: DestinationKey[] = [
   "league",
   "standings",
   "schedule",
   "powerRankings",
   "rivalries",
-  "rules",
-  "history",
   "activity",
   "analytics",
+  "history",
+  "rules",
 ];
 
 // Primary/secondary split for LeagueSubNav.tsx's own two-tier layout —

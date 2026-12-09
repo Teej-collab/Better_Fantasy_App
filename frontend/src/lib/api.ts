@@ -74,7 +74,7 @@ async function getServer<T>(path: string, sessionCookie: string | undefined): Pr
 // getServer(), but 404 (and "not signed in"/"no active league") come
 // back as null instead of throwing — for pages that render a graceful
 // "sign in to see this" / "not found" state rather than a hard error.
-async function getServerOrNull<T>(path: string, sessionCookie: string | undefined): Promise<T | null> {
+export async function getServerOrNull<T>(path: string, sessionCookie: string | undefined): Promise<T | null> {
   if (!sessionCookie) return null;
   const res = await fetch(`${API_BASE_URL}${path}`, {
     cache: "no-store",
@@ -895,6 +895,24 @@ export function getSchedule(season: number, sessionCookie: string | undefined) {
   return getServer<SeasonSchedule>(`/seasons/${season}/schedule`, sessionCookie);
 }
 
+// Your line from every League section in one call (2026-12-09, backend
+// app/domain/league_hub.py): the League rail and front page.
+export type HubLine = { title: string | null; detail?: string };
+export type LeagueHub = {
+  season: number;
+  standings: (HubLine & { teams: number }) | null;
+  playoffs: HubLine | null;
+  schedule: (HubLine & { live: boolean }) | null;
+  power: HubLine | null;
+  rivalries: (HubLine & { count: number }) | null;
+  activity: HubLine | null;
+  scoring: string[] | null;
+};
+
+export function getLeagueHub(season: number, sessionCookie: string | undefined) {
+  return getServer<LeagueHub>(`/seasons/${season}/league-hub`, sessionCookie);
+}
+
 export function getWeekPowerRankings(season: number, week: number, sessionCookie: string | undefined) {
   return getServer<{ rankings: WeekPowerRanking[] }>(
     `/seasons/${season}/weeks/${week}/power-rankings`,
@@ -1533,6 +1551,16 @@ export async function getChugRuleNameServer(sessionCookie: string | undefined): 
   );
   const active = body?.leagues.find((l) => l.id === body.active_league_id);
   return active?.chug_rule_name || DEFAULT_CHUG_RULE_NAME;
+}
+
+// Whether the active league has the chug house rule on (History only
+// shows the Chug leaderboard then, the same as the app).
+export async function getChugEnabledServer(sessionCookie: string | undefined): Promise<boolean> {
+  const body = await getServerOrNull<{ leagues: { id: number; chug_enabled?: boolean }[]; active_league_id: number | null }>(
+    "/leagues/mine",
+    sessionCookie,
+  );
+  return Boolean(body?.leagues.find((l) => l.id === body.active_league_id)?.chug_enabled);
 }
 
 export async function getMe(sessionCookie: string | undefined): Promise<Me | null> {

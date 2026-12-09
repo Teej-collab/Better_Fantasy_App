@@ -318,16 +318,26 @@ export function LuckView({ data, myTeamId }: { data: SeasonAnalytics; myTeamId: 
 const GOOD = new Set(["Lineup Genius", "Horseshoe", "Trust the Gut", "Waiver Hawk", "Draft King", "Steal of the Draft", "Trade Shark", "Steady Eddie"]);
 
 /** The season's awards from the numbers. */
-export function AwardsView({ data, myTeamId }: { data: SeasonAnalytics; myTeamId: number | null }) {
+// Since the 2026-12-09 hub cleanup these sit on the Trophy Wall
+// (/seasons/[season]/awards) under the season's own awards, as in the
+// app; `bare` swaps the big title for a "From the numbers" kicker.
+export function AwardsView({ data, myTeamId, bare = false }: { data: SeasonAnalytics; myTeamId: number | null; bare?: boolean }) {
   const [hero, ...rest] = data.highlights;
   if (!hero) return <Body>No awards yet: they start after the first finished week.</Body>;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col items-center gap-2 text-center">
-        <Kicker lit>{data.season_complete ? "Final · regular season" : "So far · locks in after the regular season"}</Kicker>
-        <h2 className={`${ANTON} text-5xl leading-none uppercase sm:text-6xl`}>{`The ${data.season} Awards`}</h2>
-        <Body small>Every award comes straight from the numbers.</Body>
-      </div>
+      {bare ? (
+        <div className="flex flex-col gap-1.5 pt-2">
+          <Kicker lit>{`From the numbers · ${data.season_complete ? "final" : "so far"}`}</Kicker>
+          <Body small>{`Stat awards from Season Analytics${data.season_complete ? "" : ". They lock in after the regular season"}.`}</Body>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-2 text-center">
+          <Kicker lit>{data.season_complete ? "Final · regular season" : "So far · locks in after the regular season"}</Kicker>
+          <h2 className={`${ANTON} text-5xl leading-none uppercase sm:text-6xl`}>{`The ${data.season} Awards`}</h2>
+          <Body small>Every award comes straight from the numbers.</Body>
+        </div>
+      )}
       <EliteCard tone="green" className="flex flex-col gap-1 p-6">
         <Kicker lit>{hero.title}</Kicker>
         <span className={`${ANTON} text-5xl`} style={{ color: hero.team_id === myTeamId ? GREEN : ELITE.cream }}>{nameOf(data, hero.team_id)}</span>

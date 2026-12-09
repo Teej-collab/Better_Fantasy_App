@@ -150,7 +150,11 @@ export function LeagueHub({ season, onOpen }: { season: number | null; onOpen: (
           ? `Down ${nowRank - prevRank} from last week`
           : 'Same as last week';
 
-  const myRivalries = ownerId === null ? [] : rivalries.filter((r) => r.owner_a_id === ownerId || r.owner_b_id === ownerId);
+  // Your biggest rivalry leads (the website's hub endpoint does the same).
+  const TIER: Record<string, number> = { Legendary: 0, Historic: 1, Developing: 2 };
+  const myRivalries = (ownerId === null ? [] : rivalries.filter((r) => r.owner_a_id === ownerId || r.owner_b_id === ownerId)).sort(
+    (a, b) => (TIER[a.tier ?? ''] ?? 9) - (TIER[b.tier ?? ''] ?? 9),
+  );
   const rival = myRivalries[0] ?? null;
   const rivalName = rival ? (rival.owner_a_id === ownerId ? rival.owner_b_name : rival.owner_a_name) : null;
   const series = rival

@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Fragment } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import {
   awardsHrefFor,
   getActiveLeagueName,
-  getCurrentWeek,
   getLatestPowerRankings,
   getMe,
   getMyPreferences,
   getPlayoffOdds,
   getStandings,
-  getWeekMatchupContext,
   listOwners,
   listSeasons,
   listTeamsServer,
-  resolveWeek,
   safeLatestSeason,
   type StandingsRow,
 } from "@/lib/api";
@@ -25,7 +23,6 @@ import { BracketExperience } from "@/components/bracket/BracketExperience";
 import { SignInCard } from "@/components/SignInCard";
 import { ShareButton } from "@/components/share/ShareButton";
 import { StandingsViewTabs } from "@/components/standings/StandingsViewTabs";
-import { WeekScoreboardBrowser } from "@/components/standings/WeekScoreboardBrowser";
 import { TeamRankBadge } from "@/components/TeamRankBadge";
 import { MovementBadge } from "@/components/MovementBadge";
 import { ANTON, CutLine, ELITE, EliteCard, EliteSeasonChips, EliteTitle, Hex, StatTile } from "@/components/elite/Elite";
@@ -47,6 +44,8 @@ export default async function StandingsPage({
     listSeasons(sessionCookie),
     searchParams,
   ]);
+  // The Scoreboard tab moved to Schedule & Scores (2026-12-09).
+  if (view === "scoreboard") redirect(seasonParam ? `/schedule?season=${seasonParam}` : "/schedule");
   if (!me) {
     return (
       <div className="flex justify-center py-6">
@@ -67,7 +66,6 @@ export default async function StandingsPage({
   const [
     [{ standings, playoff_team_count: playoffTeamCount }, myPreferences, activeLeagueName],
     { rankings: powerRankings },
-    { currentWeek, currentWeekMatchups },
     playoffOdds,
     [{ owners }, { teams }],
   ] = await Promise.all([
@@ -87,20 +85,6 @@ export default async function StandingsPage({
     // MovementBadge already existing and being wired into Power Rankings
     // — this is a pure reuse, not a new data source.
     season !== null ? getLatestPowerRankings(season, sessionCookie) : Promise.resolve({ rankings: [] }),
-    // Scoreboard tab (real ESPN League > Scoreboard, reference video
-    // 2026-09-15: prev/next arrows through every week's matchups, right
-    // alongside Standings and Playoffs as sibling tabs of the same
-    // screen) — replaces the old standalone /seasons/[season]/weeks/
-    // [week] route entirely; this fetches only the CURRENT week's
-    // matchups up front (WeekScoreboardBrowser's own arrows page through
-    // every other week client-side from here, see that component).
-    (async () => {
-      if (season === null) return { currentWeek: null, currentWeekMatchups: [] };
-      const week = resolveWeek((await getCurrentWeek(season)).current_week);
-      if (week === null) return { currentWeek: null, currentWeekMatchups: [] };
-      const { matchups } = await getWeekMatchupContext(season, week, sessionCookie);
-      return { currentWeek: week, currentWeekMatchups: matchups };
-    })(),
     // Playoff chances (2026-10) — this season only, and never allowed to
     // break the page.
     season !== null && season === latestSeason
@@ -200,18 +184,11 @@ export default async function StandingsPage({
             </EliteCard>
           </div>
         }
-        scoreboard={
-          season !== null && currentWeek !== null ? (
-            <WeekScoreboardBrowser season={season} initialWeek={currentWeek} initialMatchups={currentWeekMatchups} myOwnerId={me.owner_id} />
-          ) : (
-            <p className="text-sm text-black/50 dark:text-white/50">No schedule yet.</p>
-          )
-        }
         // The whole Bracket experience, right in the tab (2026-10): the
         // bracket, Your Path and the What-If Lab. ?view=playoffs (or a
         // shared what-if's ?mode=/?w=) opens straight onto it.
         playoffs={season !== null ? <BracketExperience season={season} myOwnerId={me.owner_id} initialMode={mode} initialW={w} /> : null}
-        initialTab={view === "playoffs" || mode || w ? "Playoffs" : view === "scoreboard" ? "Scoreboard" : "Standings"}
+        initialTab={view === "playoffs" || mode || w ? "Playoffs" : "Standings"}
       />
     </div>
   );

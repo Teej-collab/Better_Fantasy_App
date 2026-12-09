@@ -7,13 +7,16 @@ import {
   getActiveLeagueName,
   getMe,
   getSchedule,
+  getWeekMatchupContext,
   listSeasons,
   safeLatestSeason,
   type ScheduleMatchup,
   type ScheduleSide,
   type ScheduleWeek,
   type SeasonSchedule,
+  type WeekMatchupContextItem,
 } from "@/lib/api";
+import { WeekScoreboardList } from "@/components/matchups/WeekScoreboardList";
 import { LeagueSubNav } from "@/components/nav/LeagueSubNav";
 import { NeedsLeagueCard } from "@/components/NeedsLeagueCard";
 import { SignInCard } from "@/components/SignInCard";
@@ -77,11 +80,27 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const ownerId = me.owner_id ?? null;
   const inLeague = !!data && ownerId !== null && data.weeks.some((w) => w.matchups.some((m) => isMine(m, ownerId)));
   const view: View = params.view === "mine" && inLeague ? "mine" : "week";
+  // Schedule is the scoreboard too (2026-12-09, as in the app): the week
+  // being played shows the live cards (running scores, projections, win
+  // chances) that used to be Standings' Scoreboard tab.
+  const requested = params.week ? Number(params.week) : null;
+  const shownWeek = data
+    ? (data.weeks.find((w) => w.week === requested) ??
+      data.weeks.find((w) => w.week === data.current_week) ??
+      data.weeks.find((w) => w.status !== "final") ??
+      data.weeks[data.weeks.length - 1])
+    : undefined;
+  const liveMatchups =
+    view === "week" && season !== null && shownWeek?.status === "live"
+      ? await getWeekMatchupContext(season, shownWeek.week, sessionCookie)
+          .then((r) => r.matchups)
+          .catch(() => null)
+      : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       <LeagueSubNav active="schedule" awardsHref={awardsHrefFor(latestSeason)} activeLeagueName={activeLeagueName} />
-      <EliteTitle kicker={season !== null ? `The ${season}` : "The"} title="Schedule" />
+      <EliteTitle kicker={season !== null ? `The ${season}` : "The"} title="Schedule & Scores" />
       {inLeague && (
         <EliteSegLinks
           tabs={[
@@ -107,7 +126,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       ) : view === "mine" ? (
         <MySeason data={data} ownerId={ownerId} />
       ) : (
-        <ByWeek data={data} ownerId={ownerId} season={season} requested={params.week ? Number(params.week) : null} />
+        <ByWeek data={data} ownerId={ownerId} season={season} requested={requested} liveMatchups={liveMatchups} />
       )}
     </div>
   );
@@ -125,7 +144,19 @@ function Avatar({ side, size }: { side: ScheduleSide; size: number }) {
 
 // ---- By Week ----
 
-function ByWeek({ data, ownerId, season, requested }: { data: SeasonSchedule; ownerId: number | null; season: number | null; requested: number | null }) {
+function ByWeek({
+  data,
+  ownerId,
+  season,
+  requested,
+  liveMatchups,
+}: {
+  data: SeasonSchedule;
+  ownerId: number | null;
+  season: number | null;
+  requested: number | null;
+  liveMatchups: WeekMatchupContextItem[] | null;
+}) {
   const opening =
     data.weeks.find((w) => w.week === data.current_week) ?? data.weeks.find((w) => w.status !== "final") ?? data.weeks[data.weeks.length - 1];
   const week = data.weeks.find((w) => w.week === requested) ?? opening;
@@ -187,11 +218,15 @@ function ByWeek({ data, ownerId, season, requested }: { data: SeasonSchedule; ow
         <ArrowLink week={next} season={season} label="Next week" glyph="›" />
       </EliteCard>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {games.map((m) => (
-          <GameCard key={m.matchup_id} matchup={m} week={week} records={data.records} mine={isMine(m, ownerId)} ownerId={ownerId} />
-        ))}
-      </div>
+      {live && liveMatchups && liveMatchups.length > 0 ? (
+        <WeekScoreboardList matchups={liveMatchups} myOwnerId={ownerId} />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {games.map((m) => (
+            <GameCard key={m.matchup_id} matchup={m} week={week} records={data.records} mine={isMine(m, ownerId)} ownerId={ownerId} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { ActivePollCard } from "@/components/ActivePollCard";
 import { CommishChanges } from "@/components/commissioner/CommishChanges";
 import {
   awardsHrefFor,
@@ -54,6 +55,9 @@ export default async function ActivityPage() {
         title="Wire"
         subtitle="Trades, waiver claims, adds and drops — from whenever this feature shipped, not the beginning of the season."
       />
+
+      {/* Open league polls, moved here from the Teams page (2026-12-09 hub cleanup, same as the app). */}
+      <ActivePollCard leagueId={me.active_league_id} />
 
       {items.length === 0 ? (
         <p className="text-sm text-black/50 dark:text-white/50">No activity yet.</p>
