@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { SKIA_RING_OFF } from '@/lib/motion';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
@@ -118,7 +119,10 @@ function NeonPanelClassic({ children, color: sectionColor, ring, style, contentS
     setSize(Math.ceil(Math.hypot(width, height)));
   }
 
-  if (hasSkia) {
+  // Android draws the ring with plain native views (rotating gradient)
+  // instead of two Skia canvases per card: a dozen animated Skia surfaces
+  // scrolling together stuttered on a Pixel 10 Pro (2026-12-09).
+  if (hasSkia && !SKIA_RING_OFF) {
     // Real light on build 10 on (NeonPanelSkia.tsx). Required here, not
     // imported: older builds have no Skia to load.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
