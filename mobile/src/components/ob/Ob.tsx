@@ -7,6 +7,7 @@ import Svg, { Defs, Ellipse, LinearGradient as SvgLinear, Path, Polygon, RadialG
 import { Text } from '@/components/Text';
 import { Colors, Fonts, ObPalette, withAlpha } from '@/constants/theme';
 import { haptics } from '@/lib/haptics';
+import { BACKGROUND_STILL } from '@/lib/motion';
 
 import { WORDMARK_PATHS, WORDMARK_VIEWBOX } from './wordmark';
 
@@ -198,7 +199,8 @@ export function ObPortrait({ width, headshot, logo, color }: { width: number; he
 // of its own.
 export function Floodlight({ soft = false, over = false }: { soft?: boolean; over?: boolean }) {
   const { width } = useWindowDimensions();
-  const reduce = useReducedMotion();
+  // Held still on Android with the rest of the background (lib/motion.ts).
+  const reduce = useReducedMotion() || BACKGROUND_STILL;
   const o = useSharedValue(1);
   useEffect(() => {
     if (reduce) return;

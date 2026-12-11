@@ -14,6 +14,7 @@ import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop } from
 import { Floodlight } from '@/components/ob/Ob';
 import { Colors, OwnersBox } from '@/constants/theme';
 import { useAppearance } from '@/lib/appearance';
+import { BACKGROUND_STILL } from '@/lib/motion';
 
 // The web's CinematicHoneycombBackground: big charcoal hex plates with a
 // light behind them that only shows through the gaps (the neon edges)
@@ -117,7 +118,7 @@ function HoneycombClassic() {
   const lightColors = useAppearance().honeycombColors;
   const systemReduced = useReducedMotion();
   const appReduced = useAppearance().reducedMotion;
-  const still = systemReduced || appReduced;
+  const still = BACKGROUND_STILL || systemReduced || appReduced;
 
   const cubes = OwnersBox;
   const r = Math.min(200, Math.max(70, 0.12 * Math.max(width, height)));
