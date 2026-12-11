@@ -36,11 +36,16 @@ ESPN_PUBLIC_HOSTS = frozenset({"site.api.espn.com", "site.web.api.espn.com", "sp
 _REFUSED = frozenset({403, 429})
 
 _RELAY_FAILED = frozenset({403, 429, 500, 502, 503, 504})
-# How long after a relay failure the Brain and health alerts call it down.
+# The Brain and health alerts call the relay down only once it has failed
+# _RELAY_DOWN_AFTER_FAILURES times within the last _RELAY_DOWN_FOR_SECONDS.
+# A single failure is almost always ESPN taking over 9 seconds on one
+# request (the relay's 504), already covered by asking ESPN directly; on
+# 2026-12-10 lone 504s like that were pinging admins several times a day.
 _RELAY_DOWN_FOR_SECONDS = 300.0
+_RELAY_DOWN_AFTER_FAILURES = 3
 
-# monotonic time of the relay's last failure.
-_relay_failed_mono: float | None = None
+# monotonic times of the relay's recent failures (last _RELAY_DOWN_FOR_SECONDS).
+_relay_failures_mono: list[float] = []
 # wall-clock times: the relay's last failure, and ESPN's last refusal of
 # a direct request (only tried when the relay fails).
 relay_last_failed_at: float | None = None
@@ -48,19 +53,27 @@ last_refused_at: float | None = None
 
 
 def reset_relay_state() -> None:
-    global _relay_failed_mono, relay_last_failed_at, last_refused_at
-    _relay_failed_mono = relay_last_failed_at = last_refused_at = None
+    global relay_last_failed_at, last_refused_at
+    _relay_failures_mono.clear()
+    relay_last_failed_at = last_refused_at = None
+
+
+def _recent_relay_failures() -> int:
+    cutoff = time.monotonic() - _RELAY_DOWN_FOR_SECONDS
+    _relay_failures_mono[:] = [t for t in _relay_failures_mono if t > cutoff]
+    return len(_relay_failures_mono)
 
 
 def relay_status() -> dict:
     """For the live system map: does ESPN go through the relay, has the
     relay failed in the last few minutes, and when did ESPN last refuse
-    the backend directly."""
+    the backend directly. "Down" means it failed
+    _RELAY_DOWN_AFTER_FAILURES times in the last few minutes, not once."""
     configured = _relay_config() is not None
     return {
         "relay_configured": configured,
         "using_relay": configured,
-        "relay_down": _relay_failed_mono is not None and time.monotonic() - _relay_failed_mono < _RELAY_DOWN_FOR_SECONDS,
+        "relay_down": _recent_relay_failures() >= _RELAY_DOWN_AFTER_FAILURES,
         "relay_last_failed_at": relay_last_failed_at,
         "last_refused_at": last_refused_at,
     }
@@ -77,7 +90,7 @@ class _EspnTransport(httpx.AsyncBaseTransport):
         self._inner = httpx.AsyncHTTPTransport()
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        global _relay_failed_mono, relay_last_failed_at, last_refused_at
+        global relay_last_failed_at, last_refused_at
         relay = _relay_config()
         if relay is None or request.method != "GET" or request.url.host not in ESPN_PUBLIC_HOSTS:
             return await self._inner.handle_async_request(request)
@@ -98,7 +111,7 @@ class _EspnTransport(httpx.AsyncBaseTransport):
                 return response
             reason = f"HTTP {response.status_code}"
             await response.aclose()
-        _relay_failed_mono = time.monotonic()
+        _relay_failures_mono.append(time.monotonic())
         relay_last_failed_at = time.time()
         logger.warning("The Vercel relay failed (%s); trying ESPN directly", reason)
 

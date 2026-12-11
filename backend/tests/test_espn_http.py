@@ -60,7 +60,33 @@ async def test_a_failing_relay_falls_back_to_espn_directly(sent, monkeypatch, re
     assert response.json() == {"via": "espn"}
     assert [r.url.host for r in seen] == ["relay.example", "site.api.espn.com"]
     status = espn_http.relay_status()
-    assert status["relay_down"] is True and status["last_refused_at"] is None
+    # One failure is a blip (usually ESPN slow on one request), not "down".
+    assert status["relay_down"] is False and status["last_refused_at"] is None
+    assert status["relay_last_failed_at"] is not None
+
+
+async def test_the_relay_is_down_after_three_failures_in_five_minutes(sent, monkeypatch):
+    _relay_on(monkeypatch)
+    _, state = sent
+    state["relay_status"] = 504
+    async with espn_http.espn_client() as client:
+        for expected in (False, False, True):
+            await client.get(SCOREBOARD)
+            assert espn_http.relay_status()["relay_down"] is expected
+
+
+async def test_old_relay_failures_age_out(sent, monkeypatch):
+    _relay_on(monkeypatch)
+    _, state = sent
+    state["relay_status"] = 504
+    clock = [1000.0]
+    monkeypatch.setattr(espn_http.time, "monotonic", lambda: clock[0])
+    async with espn_http.espn_client() as client:
+        for _ in range(2):
+            await client.get(SCOREBOARD)
+        clock[0] += 301
+        await client.get(SCOREBOARD)
+    assert espn_http.relay_status()["relay_down"] is False
 
 
 async def test_relay_and_espn_both_refusing_reaches_the_caller(sent, monkeypatch):
