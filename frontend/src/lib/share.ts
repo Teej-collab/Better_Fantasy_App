@@ -184,6 +184,7 @@ export type PathCard = {
   opponent: number | null;
   record: string;
   path: number | null;
+  goal?: import("@/lib/pathGuide").Goal;
   win: import("@/lib/pathGuide").PathSide | null;
   loss: import("@/lib/pathGuide").PathSide | null;
   games: Pick<import("@/lib/bracketEngine").SpecGame, "code" | "bracket" | "round" | "sources" | "places" | "weeks">[];
@@ -216,7 +217,7 @@ export async function getShareCard(token: string): Promise<ShareData | null> {
   return res.json();
 }
 
-export type ShareRef = { kind: ShareKind; matchup_id?: number; season?: number; week?: number; chug_id?: number; bet_id?: number; trade_id?: number; game_id?: string; player_id?: string; scenario?: string; team_id?: number; record?: string; seed?: number; place?: number | null; pool_id?: number; path?: number };
+export type ShareRef = { kind: ShareKind; matchup_id?: number; season?: number; week?: number; chug_id?: number; bet_id?: number; trade_id?: number; game_id?: string; player_id?: string; scenario?: string; team_id?: number; record?: string; seed?: number; place?: number | null; pool_id?: number; path?: number; goal?: import("@/lib/pathGuide").Goal };
 
 /** Client-side: make (or reuse) the link for something in your league. */
 export async function createShareLink(ref: ShareRef): Promise<string> {
@@ -272,7 +273,7 @@ export function shareTitle(data: ShareData): string {
       return `Join "${data.card.name}", a survivor pool on The Weekend`;
     case "path": {
       const c = data.card;
-      return `${c.names[c.team]}'s playoff scenarios · Week ${c.week}${c.path ? ` · Path ${c.path}` : ""}`;
+      return `${c.names[c.team]}'s ${c.goal === "top_seed" ? "1 seed" : c.goal === "bye" ? "bye" : "playoff"} scenarios · Week ${c.week}${c.path ? ` · Path ${c.path}` : ""}`;
     }
     case "bracket":
       return data.card.status === "projected" && data.card.week

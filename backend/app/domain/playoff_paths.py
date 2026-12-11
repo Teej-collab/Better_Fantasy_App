@@ -17,6 +17,9 @@ Paths are the shortest result sets that guarantee the outcome (up to
 MAX_TERM_GAMES results each, MAX_PATHS paths); more_ways says some
 outcomes that get the team in aren't covered by the listed paths.
 
+Past a playoff spot, the same paths run for a first-round bye and the
+1 seed (goal_paths: the top `byes`, the top 1), for any race still open.
+
 Root for is built from the paths, never from odds: the results the paths
 need, tagged with which paths. Where paths disagree on a game (Path 1
 needs Grant, Path 3 needs Clay), the side the clean locks need wins and
@@ -33,6 +36,7 @@ MAX_TERM_GAMES = 4
 MAX_PATHS = 6
 
 IN, OUT, OPEN = "in", "out", "open"
+GOAL_PLAYOFFS, GOAL_BYE, GOAL_TOP_SEED = "playoffs", "bye", "top_seed"
 
 
 async def get_team_paths(conn, season: int, league_id: int, team_id: int) -> dict | None:
@@ -41,10 +45,36 @@ async def get_team_paths(conn, season: int, league_id: int, team_id: int) -> dic
         return None
     if ranks_by_points(await get_league_format(conn, league_id)):
         return None
-    result = team_paths([t["team_id"] for t in world["teams"]], world["schedule"], world["playoff_team_count"], team_id)
+    team_ids = [t["team_id"] for t in world["teams"]]
+    spots = world["playoff_team_count"]
+    result = team_paths(team_ids, world["schedule"], spots, team_id)
     if result is not None:
-        result["byes"] = bye_count(world["playoff_team_count"])
+        byes = bye_count(spots)
+        result["byes"] = byes
+        result["goal"] = GOAL_PLAYOFFS
+        result["goals"] = goal_paths(team_ids, world["schedule"], spots, byes, team_id)
     return result
+
+
+def goal_paths(team_ids: list[int], schedule: list[dict], spots: int, byes: int, team: int) -> list[dict]:
+    """The same paths for the races past a playoff spot (2026-12-07): a
+    first-round bye (top `byes`) and the 1 seed. Only a race this week
+    can lock: not one already won, nor one no result this week settles
+    (out of reach, or still open whatever happens). With a
+    single bye, the bye is the 1 seed, so it's only the 1 seed."""
+    goals = []
+    for goal, cutoff in ((GOAL_BYE, byes), (GOAL_TOP_SEED, 1)):
+        if cutoff < 1 or cutoff >= spots or (goal == GOAL_BYE and cutoff == 1):
+            continue
+        found = team_paths(team_ids, schedule, cutoff, team)
+        if found is None:
+            continue
+        verdicts = {found[k]["verdict"] for k in ("win", "loss", "any") if k in found}
+        # Already won, or nothing this week locks it: no race to show.
+        if verdicts == {"in"} or not verdicts & {"in", "paths"}:
+            continue
+        goals.append({"goal": goal, **found})
+    return goals
 
 
 def team_paths(team_ids: list[int], schedule: list[dict], spots: int, team: int) -> dict | None:

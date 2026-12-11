@@ -13,6 +13,7 @@ data, and only for something a member chose to share.
 """
 import json
 import secrets
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -47,7 +48,7 @@ _REF_FIELDS = {
 }
 # Kept in the ref when sent, but not required: a what-if may not say
 # where the team finishes.
-_OPTIONAL_REF_FIELDS = {"whatif": ("place",), "path": ("path",)}
+_OPTIONAL_REF_FIELDS = {"whatif": ("place",), "path": ("path", "goal")}
 
 
 class ShareRequest(BaseModel):
@@ -67,6 +68,7 @@ class ShareRequest(BaseModel):
     place: int | None = None
     pool_id: int | None = None
     path: int | None = None
+    goal: Literal["playoffs", "bye", "top_seed"] | None = None
 
 
 @router.post("")

@@ -9,6 +9,11 @@ import { haptics } from '@/lib/haptics';
 import { ordinal, type PlayoffWorld, type World, type WorldTeam } from '@/lib/bracketEngine';
 import {
   firstOpponent,
+  GOAL_CHIP,
+  goalClinch,
+  goalsOf,
+  goalVerdict,
+  goalWord,
   pathKind,
   pathRows,
   resultState,
@@ -16,6 +21,7 @@ import {
   seedText,
   weekPoints,
   weeksText,
+  type Goal,
   type PathSide,
   type RaceRow,
   type TeamPath,
@@ -68,7 +74,7 @@ function Ring({ value }: { value: number }) {
   );
 }
 
-function PathCard({ path, n, name, teamName, world, week, onShare }: { path: TeamPath; n: number; name: (t: number) => string; teamName: string; world: PlayoffWorld; week: number; onShare: () => void }) {
+function PathCard({ path, n, name, teamName, goal, world, week, onShare }: { path: TeamPath; n: number; name: (t: number) => string; teamName: string; goal: Goal | undefined; world: PlayoffWorld; week: number; onShare?: () => void }) {
   const rows = pathRows(path, name);
   const states = rows.map((r) => (r.result ? resultState(r.result, world, week) : null));
   const missed = states.some((s) => s?.state === 'miss');
@@ -86,9 +92,11 @@ function PathCard({ path, n, name, teamName, world, week, onShare }: { path: Tea
               <Text style={[styles.tagText, { color: missed ? '#ff9a4a' : '#9dff86' }]}>{missed ? 'OFF THE TABLE' : `${done} OF ${needed} DONE`}</Text>
             </View>
           )}
-          <Pressable onPress={onShare} accessibilityRole="button" accessibilityLabel={`Share path ${n}`} style={styles.shareRound}>
-            <Text style={styles.shareRoundText}>↗</Text>
-          </Pressable>
+          {onShare && (
+            <Pressable onPress={onShare} accessibilityRole="button" accessibilityLabel={`Share path ${n}`} style={styles.shareRound}>
+              <Text style={styles.shareRoundText}>↗</Text>
+            </Pressable>
+          )}
         </View>
       </View>
       <Text style={styles.pathKind}>{pathKind(path)}</Text>
@@ -108,7 +116,7 @@ function PathCard({ path, n, name, teamName, world, week, onShare }: { path: Tea
       })}
       <View style={{ flex: 1 }} />
       <View style={styles.verdict}>
-        <Text style={styles.verdictTitle}>{teamName.toUpperCase()} IN</Text>
+        <Text style={styles.verdictTitle}>{goalVerdict(goal, teamName).toUpperCase()}</Text>
         <Text style={styles.verdictSeed}>{seedText(path.seed, world.games)}</Text>
       </View>
     </View>
@@ -166,13 +174,19 @@ export function YourPath({
   const pathsQ = usePlayoffPaths(season, team);
   const oddsQ = usePlayoffOdds(season, team);
   const [share, setShare] = useState<number | 'all' | null>(null);
+  // Which race the cards show (2026-12-07): a playoff spot, the bye, the
+  // 1 seed. Per team; a team already in starts on the next race.
+  const [picked, setPicked] = useState<{ team: number; goal: Goal } | null>(null);
   const name = (t: number) => teams[t]?.name ?? '?';
   const me = teams[team];
   const body = pathsQ.data;
   const o = oddsQ.data;
   const mine = o?.teams.find((t) => t.team_id === team);
   const seedToday = today.standings.find((r) => r.team_id === team)?.seed ?? null;
-  const p = body?.paths ?? null;
+  const goals = goalsOf(body?.paths ?? null);
+  const goal: Goal = (picked?.team === team && goals.some((g) => g.goal === picked.goal) ? picked.goal : goals[0]?.goal) ?? 'playoffs';
+  const p = goals.find((g) => g.goal === goal) ?? body?.paths ?? null;
+  const oddsOk = goal === 'playoffs';
   const status = body?.lines?.status ?? null;
   const win: PathSide | undefined = p?.win ?? p?.any;
   const loss: PathSide | undefined = p?.loss;
@@ -283,19 +297,41 @@ export function YourPath({
               <View style={styles.forkRow}>
                 <View style={[styles.forkCard, { borderColor: GREEN, backgroundColor: 'rgba(57,255,20,0.1)' }]}>
                   <Text style={[styles.forkLabel, { color: GREEN }]}>WIN</Text>
-                  <Text style={styles.forkBig}>{win.verdict === 'in' ? 'IN' : win.verdict === 'out' ? 'OUT' : `${pct(o?.focus?.next_game?.if_win_pct)} IN`}</Text>
+                  <Text style={styles.forkBig}>{win.verdict === 'in' ? goalWord(goal) : win.verdict === 'out' ? 'OUT' : oddsOk ? `${pct(o?.focus?.next_game?.if_win_pct)} IN` : 'IN PLAY'}</Text>
                   <Text style={styles.forkNote}>
-                    {win.verdict === 'in' ? 'Clinches a spot' : win.verdict === 'out' ? 'Still out' : `${win.paths.length} ${win.paths.length === 1 ? 'way' : 'ways'} to lock it`}
+                    {win.verdict === 'in' ? goalClinch(goal) : win.verdict === 'out' ? 'Still out' : `${win.paths.length} ${win.paths.length === 1 ? 'way' : 'ways'} to lock it`}
                   </Text>
                 </View>
                 <View style={[styles.forkCard, { borderColor: ORANGE, backgroundColor: 'rgba(255,122,26,0.08)' }]}>
                   <Text style={[styles.forkLabel, { color: ORANGE }]}>LOSE</Text>
-                  <Text style={styles.forkBig}>{loss.verdict === 'in' ? 'IN' : loss.verdict === 'out' ? 'OUT' : `${pct(o?.focus?.next_game?.if_loss_pct)} IN`}</Text>
+                  <Text style={styles.forkBig}>{loss.verdict === 'in' ? goalWord(goal) : loss.verdict === 'out' ? 'OUT' : oddsOk ? `${pct(o?.focus?.next_game?.if_loss_pct)} IN` : 'IN PLAY'}</Text>
                   <Text style={styles.forkNote}>
-                    {loss.verdict === 'out' ? `Proven.${mine && mine.toilet_bowl_pct > 0 ? ` ${pct(mine.toilet_bowl_pct)} Toilet Bowl.` : ''}` : loss.verdict === 'in' ? 'In either way' : `${loss.paths.length} ${loss.paths.length === 1 ? 'way' : 'ways'} still in`}
+                    {loss.verdict === 'out' ? (oddsOk ? `Proven.${mine && mine.toilet_bowl_pct > 0 ? ` ${pct(mine.toilet_bowl_pct)} Toilet Bowl.` : ''}` : 'Proven.') : loss.verdict === 'in' ? (oddsOk ? 'In either way' : `${goalClinch(goal)} either way`) : `${loss.paths.length} ${loss.paths.length === 1 ? 'way' : 'ways'} still in`}
                   </Text>
                 </View>
               </View>
+            </View>
+          )}
+
+          {goals.length > 1 && (
+            <View style={styles.goalRow} accessibilityRole="tablist">
+              <Text style={styles.goalKicker}>THE RACE</Text>
+              {goals.map((g) => {
+                const on = g.goal === goal;
+                return (
+                  <Pressable
+                    key={g.goal}
+                    onPress={() => {
+                      haptics.tap();
+                      setPicked({ team, goal: g.goal ?? 'playoffs' });
+                    }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    style={[styles.goalChip, on && styles.goalChipOn]}>
+                    <Text style={[styles.goalChipText, on && styles.goalChipTextOn]}>{GOAL_CHIP[g.goal ?? 'playoffs'].toUpperCase()}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           )}
 
@@ -306,7 +342,7 @@ export function YourPath({
               </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={CARD_W + 12} decelerationRate="fast" contentContainerStyle={{ gap: 12, paddingRight: 16 }}>
                 {side!.paths.map((path, i) => (
-                  <PathCard key={i} path={path} n={i + 1} name={name} teamName={me?.name ?? ''} world={world} week={p!.week} onShare={() => setShare(i + 1)} />
+                  <PathCard key={i} path={path} n={i + 1} name={name} teamName={me?.name ?? ''} goal={goal} world={world} week={p!.week} onShare={side === win ? () => setShare(i + 1) : undefined} />
                 ))}
               </ScrollView>
               {side!.more_ways && <Text style={styles.small}>A few rarer combinations get in too.</Text>}
@@ -368,8 +404,8 @@ export function YourPath({
 
       {share !== null && (
         <ShareSheet
-          shareRef={{ kind: 'path', season, team_id: team, ...(share === 'all' ? {} : { path: share }) }}
-          title={`${me?.name}'s playoff scenarios`}
+          shareRef={{ kind: 'path', season, team_id: team, ...(goal === 'playoffs' ? {} : { goal }), ...(share === 'all' ? {} : { path: share }) }}
+          title={`${me?.name}'s ${goal === 'top_seed' ? '1 seed' : goal === 'bye' ? 'bye' : 'playoff'} scenarios`}
           paths={share === 'all' ? lockCount : 0}
           onClose={() => setShare(null)}
         />
@@ -387,6 +423,12 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: CREAM, borderColor: CREAM },
   chipText: { fontFamily: Fonts.bodyBold, fontSize: 13, color: CREAM },
   chipTextOn: { color: INK },
+  goalRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  goalKicker: { fontFamily: Fonts.display, fontSize: 12, letterSpacing: 2, color: 'rgba(245,244,236,0.6)', marginRight: 2 },
+  goalChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
+  goalChipOn: { backgroundColor: GREEN, borderColor: GREEN },
+  goalChipText: { fontFamily: Fonts.display, fontSize: 15, letterSpacing: 0.5, color: CREAM },
+  goalChipTextOn: { color: INK },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderRadius: 18, backgroundColor: '#121821', borderWidth: 1, borderColor: 'rgba(57,255,20,0.3)' },
   ringValue: { fontFamily: Fonts.display, fontSize: 32, lineHeight: 34, color: GREEN },
   ringLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.6, color: 'rgba(245,244,236,0.72)' },

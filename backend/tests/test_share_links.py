@@ -257,6 +257,13 @@ async def test_the_path_card_names_teams_by_position_and_checks_the_path(monkeyp
             {"kind": "lock", "results": [{"winner": 4241, "loser": 4242}], "top": None, "record": "7-6", "seed": [4, 4]},
         ]},
         "loss": {"verdict": "out", "more_ways": False, "paths": []},
+        "goals": [{
+            "goal": "top_seed", "week": 13, "record": "6-6", "opponent_id": 4247,
+            "win": {"verdict": "in", "more_ways": False, "paths": []},
+            "loss": {"verdict": "paths", "more_ways": False, "paths": [
+                {"kind": "points", "results": [{"winner": 4245, "loser": 4246}], "top": 1, "record": "6-7", "seed": [1, 1]},
+            ]},
+        }],
     }
     world = {"teams": [{"team_id": 4240 + i, "team_name": f"Team {i}"} for i in range(8)], "games": []}
 
@@ -277,6 +284,11 @@ async def test_the_path_card_names_teams_by_position_and_checks_the_path(monkeyp
     assert card["win"]["paths"][0]["results"] == [{"winner": 1, "loser": 2}]
     assert "424" not in str(card)
     assert await share_cards.path_card(Conn(), 1, {"season": TEST_SEASON, "team_id": 4243, "path": 2}) is None
+    # The 1 seed's own paths (2026-12-07); a race that isn't open is nothing.
+    seed = await share_cards.path_card(Conn(), 1, {"season": TEST_SEASON, "team_id": 4243, "goal": "top_seed"})
+    assert seed["goal"] == "top_seed" and seed["win"]["verdict"] == "in"
+    assert seed["loss"]["paths"][0]["results"] == [{"winner": 5, "loser": 6}]
+    assert await share_cards.path_card(Conn(), 1, {"season": TEST_SEASON, "team_id": 4243, "goal": "bye"}) is None
 
 
 async def test_every_shareable_kind_can_be_saved(pool):

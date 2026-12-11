@@ -12,7 +12,10 @@ export type TeamPath = { kind: 'lock' | 'points'; results: PathResult[]; top: nu
 export type PathSide = { verdict: 'in' | 'out' | 'paths' | 'open'; paths: TeamPath[]; more_ways: boolean; seed?: [number, number] | null };
 export type RootFor = { winner: number; loser: number; paths: number[]; instead?: { winner: number; paths: number[] } };
 export type RaceRow = { team_id: number; points_for: number; gap: number; joins: 'win' | 'loss' | 'either' };
+export type Goal = 'playoffs' | 'bye' | 'top_seed';
 export type TeamPaths = {
+  /** Which race these paths are for (2026-12-07): a playoff spot, a bye, the 1 seed. */
+  goal?: Goal;
   week: number;
   last_week: boolean;
   team_id: number;
@@ -25,6 +28,8 @@ export type TeamPaths = {
   any?: PathSide;
   root_for: RootFor[];
   race: RaceRow[];
+  /** The bye and 1-seed races still open this week, as their own paths. */
+  goals?: TeamPaths[];
 };
 export type ScenarioLines = { status: 'clinched' | 'eliminated' | 'alive'; lines: string[] };
 export type PathsResponse = { season: number; paths: TeamPaths | null; lines: ScenarioLines | null };
@@ -104,4 +109,30 @@ export function rootWhy(r: RootFor, race: RaceRow[], name: (team: number) => str
   }
   if (r.instead) parts.push(`${name(r.instead.winner)} winning instead opens Path ${r.instead.paths.join(' and ')}.`);
   return parts.join(' ');
+}
+
+/** The races a team can pick between (a playoff spot first, unless it's
+ * already won), with each one's paths. */
+export function goalsOf(p: TeamPaths | null): TeamPaths[] {
+  if (!p) return [];
+  const sides = [p.win, p.loss, p.any].filter(Boolean) as PathSide[];
+  const settled = sides.length > 0 && sides.every((s) => s.verdict === 'in');
+  return [...(settled ? [] : [{ ...p, goal: 'playoffs' as Goal }]), ...(p.goals ?? [])];
+}
+
+export const GOAL_CHIP: Record<Goal, string> = { playoffs: 'Get in', bye: 'The bye', top_seed: 'The 1 seed' };
+
+/** A goal's verdict word: 'IN', 'BYE', '1 SEED'. */
+export function goalWord(goal: Goal | undefined): string {
+  return goal === 'top_seed' ? '1 SEED' : goal === 'bye' ? 'BYE' : 'IN';
+}
+
+/** The card's verdict: 'LORENZO IN', 'LORENZO: 1 SEED'. */
+export function goalVerdict(goal: Goal | undefined, team: string): string {
+  return !goal || goal === 'playoffs' ? `${team} in` : `${team}: ${goalWord(goal)}`;
+}
+
+/** What a win or a loss clinches outright. */
+export function goalClinch(goal: Goal | undefined): string {
+  return goal === 'top_seed' ? 'Clinches the 1 seed' : goal === 'bye' ? 'Clinches a bye' : 'Clinches a spot';
 }

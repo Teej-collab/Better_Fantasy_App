@@ -2,7 +2,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { AwardsCard, BetCard, BracketCard, PathCard, ChampionCard, ChugCard, InviteCard, LineupRow, MatchupCard, PlayerCard, PowerCard, RecapCard, SeasonAwardsCard, ShareData, ShareFormat, StandingsCard, SurvivorCard, TradeCard, WheelCard, WhatIfCard } from "@/lib/share";
 import { ordinal } from "@/lib/bracketEngine";
-import { pathKind, pathRows, seedText, type TeamPath } from "@/lib/pathGuide";
+import { goalVerdict, goalWord, pathKind, pathRows, seedText, type TeamPath } from "@/lib/pathGuide";
 import { boardSections, oneSided, twoSided, type BoardGame, type Geometry, type Layout, type Tone, type Tree } from "@/lib/bracketBoard";
 import { FORMAT_SIZE, whatIfLine } from "@/lib/share";
 
@@ -1206,16 +1206,20 @@ function PathPicture({ c, fmt, league, assets }: { c: PathCard; fmt: ShareFormat
   const one = c.path ? paths[c.path - 1] : null;
   const story = fmt === "story";
   const shown = one ? [] : paths.slice(0, story ? 5 : 3);
+  // A bye or the 1 seed (2026-12-07): that race's paths, in its words.
+  const goal = c.goal ?? "playoffs";
+  const kicker = goal === "top_seed" ? "1 seed scenarios" : goal === "bye" ? "Bye scenarios" : "Playoff scenarios";
+  const badge = (p: TeamPath) => (goal === "top_seed" ? "1 SEED" : `${goalWord(goal)} · ${seedText(p.seed, c.games).split(" · ")[0]}`);
   const header = (
     <Col style={{ alignItems: "center", marginTop: u(story ? 40 : 6) }}>
       <div style={{ display: "flex", fontFamily: SCRIPT, fontSize: u(28), lineHeight: 1, color: PEACH, textShadow: "0 0 10px rgba(255,122,26,0.5)" }}>{`${name}'s`}</div>
-      <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(44), lineHeight: 1, textTransform: "uppercase" }}>Playoff scenarios</div>
+      <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(44), lineHeight: 1, textTransform: "uppercase" }}>{kicker}</div>
       <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(16), letterSpacing: u(2), color: GREEN, marginTop: u(4) }}>{`WEEK ${c.week} · LOCKS ONLY`}</div>
       <div style={{ display: "flex", width: u(476), height: u(2), margin: `${u(one ? 12 : 7)}px 0`, backgroundImage: "linear-gradient(90deg, rgba(57,255,20,0), rgba(57,255,20,0.6), rgba(57,255,20,0))" }} />
     </Col>
   );
   return (
-    <Frame fmt={fmt} league={league} right={<Label u={u} color={GREEN}>{one ? `PATH ${c.path} OF ${paths.length}` : `${paths.length} ${paths.length === 1 ? "WAY" : "WAYS"} IN`}</Label>} assets={assets}>
+    <Frame fmt={fmt} league={league} right={<Label u={u} color={GREEN}>{one ? `PATH ${c.path} OF ${paths.length}` : `${paths.length} ${paths.length === 1 ? "WAY" : "WAYS"}${goal === "playoffs" ? " IN" : ""}`}</Label>} assets={assets}>
       {header}
       {one ? (
         <Col style={{ flexGrow: 1, alignItems: "center" }}>
@@ -1231,7 +1235,7 @@ function PathPicture({ c, fmt, league, assets }: { c: PathCard; fmt: ShareFormat
           </Col>
           <div style={{ display: "flex", flexGrow: 1 }} />
           <Col style={{ width: u(476), alignItems: "center", borderRadius: u(10), padding: u(12), background: GREEN, color: BG, boxShadow: "0 0 26px rgba(57,255,20,0.45)" }}>
-            <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(42), lineHeight: 1, textTransform: "uppercase" }}>{`${name} in`}</div>
+            <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(42), lineHeight: 1, textTransform: "uppercase" }}>{goalVerdict(goal, name)}</div>
             <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(16), letterSpacing: u(1) }}>{seedText(one.seed, c.games)}</div>
           </Col>
         </Col>
@@ -1247,7 +1251,7 @@ function PathPicture({ c, fmt, league, assets }: { c: PathCard; fmt: ShareFormat
             <Col key={i} style={{ gap: u(4), borderRadius: u(12), padding: `${u(6)}px ${u(9)}px ${u(8)}px`, background: PANEL, border: `${u(1.5)}px solid rgba(57,255,20,0.45)` }}>
               <Row style={{ justifyContent: "space-between" }}>
                 <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(18), color: GREEN }}>{`PATH ${i + 1}`}</div>
-                <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(12), letterSpacing: u(0.6), padding: `${u(2)}px ${u(8)}px`, borderRadius: u(4), background: GREEN, color: BG }}>{`IN · ${seedText(p.seed, c.games).split(" · ")[0]}`}</div>
+                <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(12), letterSpacing: u(0.6), padding: `${u(2)}px ${u(8)}px`, borderRadius: u(4), background: GREEN, color: BG }}>{badge(p)}</div>
               </Row>
               {pathRows(p, nameOf).map((r, j) => (
                 <PathRowBar key={j} u={u} n={j + 1} text={r.text} big={false} />

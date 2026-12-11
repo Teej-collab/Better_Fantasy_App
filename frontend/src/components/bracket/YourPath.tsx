@@ -7,6 +7,11 @@ import type { PlayoffOdds } from "@/lib/api";
 import { ordinal, type PlayoffWorld, type World, type WorldTeam } from "@/lib/bracketEngine";
 import {
   firstOpponent,
+  GOAL_CHIP,
+  goalClinch,
+  goalsOf,
+  goalVerdict,
+  goalWord,
   pathKind,
   pathRows,
   resultState,
@@ -14,6 +19,7 @@ import {
   seedText,
   weekPoints,
   weeksText,
+  type Goal,
   type PathSide,
   type PathsResponse,
   type RaceRow,
@@ -55,6 +61,7 @@ function PathCard({
   n,
   name,
   teamName,
+  goal,
   world,
   week,
   onShare,
@@ -63,9 +70,10 @@ function PathCard({
   n: number;
   name: (t: number) => string;
   teamName: string;
+  goal: Goal | undefined;
   world: PlayoffWorld;
   week: number;
-  onShare: () => void;
+  onShare?: () => void;
 }) {
   const rows = pathRows(path, name);
   const states = rows.map((r) => (r.result ? resultState(r.result, world, week) : null));
@@ -89,9 +97,11 @@ function PathCard({
               {missed ? "OFF THE TABLE" : `${done} OF ${needed} DONE`}
             </span>
           )}
-          <button type="button" onClick={onShare} aria-label={`Share path ${n}`} className="flex size-11 items-center justify-center rounded-full border border-white/20 text-[#f5f4ec] hover:border-[#39ff14]">
-            ↗
-          </button>
+          {onShare && (
+            <button type="button" onClick={onShare} aria-label={`Share path ${n}`} className="flex size-11 items-center justify-center rounded-full border border-white/20 text-[#f5f4ec] hover:border-[#39ff14]">
+              ↗
+            </button>
+          )}
         </div>
       </div>
       <p className="m-0 text-[13px] text-[#f5f4ec]/75">{pathKind(path)}</p>
@@ -111,7 +121,7 @@ function PathCard({
       })}
       <div className="flex-1" />
       <div className="rounded-xl p-2.5 text-center text-[#0b0f14]" style={{ background: GREEN }}>
-        <div className={`${ANTON} text-[26px] leading-none uppercase`}>{teamName} in</div>
+        <div className={`${ANTON} text-[26px] leading-none uppercase`}>{goalVerdict(goal, teamName)}</div>
         <div className={`${ANTON} text-[13px] tracking-wide`}>{seedText(path.seed, world.games)}</div>
       </div>
     </article>
@@ -177,6 +187,9 @@ export function YourPath({
   const [data, setData] = useState<{ team: number; body: PathsResponse | null } | null>(null);
   const [odds, setOdds] = useState<{ team: number; odds: PlayoffOdds | null } | null>(null);
   const [share, setShare] = useState<number | "all" | null>(null);
+  // Which race the cards show (2026-12-07): a playoff spot, the bye, the
+  // 1 seed. Per team; a team already in starts on the next race.
+  const [picked, setPicked] = useState<{ team: number; goal: Goal } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -199,7 +212,10 @@ export function YourPath({
   const o = odds?.team === team ? odds.odds : undefined;
   const mine = o?.teams.find((t) => t.team_id === team);
   const seedToday = today.standings.find((r) => r.team_id === team)?.seed ?? null;
-  const p = body?.paths ?? null;
+  const goals = goalsOf(body?.paths ?? null);
+  const goal: Goal = (picked?.team === team && goals.some((g) => g.goal === picked.goal) ? picked.goal : goals[0]?.goal) ?? "playoffs";
+  const p = goals.find((g) => g.goal === goal) ?? body?.paths ?? null;
+  const oddsOk = goal === "playoffs";
   const status = body?.lines?.status ?? null;
   const win: PathSide | undefined = p?.win ?? p?.any;
   const loss: PathSide | undefined = p?.loss;
@@ -295,13 +311,13 @@ export function YourPath({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-2xl border-2 border-[#39ff14] bg-[#39ff14]/10 p-3.5">
                     <div className={`${ANTON} text-sm tracking-wider text-[#39ff14]`}>WIN</div>
-                    <div className={`${ANTON} text-[34px] leading-tight`}>{win.verdict === "in" ? "IN" : win.verdict === "out" ? "OUT" : `${pct(o?.focus?.next_game?.if_win_pct)} IN`}</div>
-                    <div className="text-[13px] text-[#f5f4ec]/80">{win.verdict === "in" ? "Clinches a spot" : win.verdict === "out" ? "Still out" : `${win.paths.length} ${win.paths.length === 1 ? "way" : "ways"} to lock it →`}</div>
+                    <div className={`${ANTON} text-[34px] leading-tight`}>{win.verdict === "in" ? goalWord(goal) : win.verdict === "out" ? "OUT" : oddsOk ? `${pct(o?.focus?.next_game?.if_win_pct)} IN` : "IN PLAY"}</div>
+                    <div className="text-[13px] text-[#f5f4ec]/80">{win.verdict === "in" ? goalClinch(goal) : win.verdict === "out" ? "Still out" : `${win.paths.length} ${win.paths.length === 1 ? "way" : "ways"} to lock it →`}</div>
                   </div>
                   <div className="rounded-2xl border-2 border-[#ff7a1a] bg-[#ff7a1a]/10 p-3.5">
                     <div className={`${ANTON} text-sm tracking-wider text-[#ff7a1a]`}>LOSE</div>
-                    <div className={`${ANTON} text-[34px] leading-tight`}>{loss.verdict === "in" ? "IN" : loss.verdict === "out" ? "OUT" : `${pct(o?.focus?.next_game?.if_loss_pct)} IN`}</div>
-                    <div className="text-[13px] text-[#f5f4ec]/80">{loss.verdict === "out" ? `Proven. ${mine && mine.toilet_bowl_pct > 0 ? `${pct(mine.toilet_bowl_pct)} Toilet Bowl.` : ""}` : loss.verdict === "in" ? "In either way" : `${loss.paths.length} ${loss.paths.length === 1 ? "way" : "ways"} still in`}</div>
+                    <div className={`${ANTON} text-[34px] leading-tight`}>{loss.verdict === "in" ? goalWord(goal) : loss.verdict === "out" ? "OUT" : oddsOk ? `${pct(o?.focus?.next_game?.if_loss_pct)} IN` : "IN PLAY"}</div>
+                    <div className="text-[13px] text-[#f5f4ec]/80">{loss.verdict === "out" ? (oddsOk ? `Proven. ${mine && mine.toilet_bowl_pct > 0 ? `${pct(mine.toilet_bowl_pct)} Toilet Bowl.` : ""}` : "Proven.") : loss.verdict === "in" ? (oddsOk ? "In either way" : `${goalClinch(goal)} either way`) : `${loss.paths.length} ${loss.paths.length === 1 ? "way" : "ways"} still in`}</div>
                   </div>
                 </div>
               </>
@@ -326,6 +342,27 @@ export function YourPath({
           </div>
 
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
+            {goals.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Which race">
+                <span className={`${ANTON} mr-1 text-xs tracking-widest text-[#f5f4ec]/60`}>THE RACE</span>
+                {goals.map((g) => {
+                  const on = g.goal === goal;
+                  return (
+                    <button
+                      key={g.goal}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => setPicked({ team, goal: g.goal ?? "playoffs" })}
+                      className={`${ANTON} min-h-11 rounded-full px-4 text-[15px] tracking-wide uppercase`}
+                      style={{ background: on ? GREEN : "transparent", color: on ? "#0b0f14" : "#f5f4ec", border: on ? `1px solid ${GREEN}` : "1px solid rgba(255,255,255,0.2)" }}
+                    >
+                      {GOAL_CHIP[g.goal ?? "playoffs"]}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {[
               { side: win, label: p?.opponent_id ? `If ${me?.name} wins` : "This week" },
               { side: loss, label: `If ${me?.name} loses` },
@@ -338,7 +375,7 @@ export function YourPath({
                   </h3>
                   <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>
                     {side!.paths.map((path, i) => (
-                      <PathCard key={i} path={path} n={i + 1} name={name} teamName={me?.name ?? ""} world={world} week={p!.week} onShare={() => setShare(i + 1)} />
+                      <PathCard key={i} path={path} n={i + 1} name={name} teamName={me?.name ?? ""} goal={goal} world={world} week={p!.week} onShare={side === win ? () => setShare(i + 1) : undefined} />
                     ))}
                   </div>
                   {side!.more_ways && <p className="m-0 text-xs text-[#f5f4ec]/65">A few rarer combinations get in too.</p>}
@@ -396,8 +433,8 @@ export function YourPath({
       )}
       {share !== null && (
         <ShareDialog
-          shareRef={{ kind: "path", season, team_id: team, ...(share === "all" ? {} : { path: share }) }}
-          title={`${me?.name}'s playoff scenarios`}
+          shareRef={{ kind: "path", season, team_id: team, ...(goal === "playoffs" ? {} : { goal }), ...(share === "all" ? {} : { path: share }) }}
+          title={`${me?.name}'s ${goal === "top_seed" ? "1 seed" : goal === "bye" ? "bye" : "playoff"} scenarios`}
           paths={share === "all" ? lockCount : 0}
           onClose={() => setShare(null)}
         />

@@ -318,6 +318,7 @@ export type ShareRef = {
   place?: number | null;
   pool_id?: number;
   path?: number;
+  goal?: 'playoffs' | 'bye' | 'top_seed';
 };
 
 export type ReportReason = 'harassment' | 'hate' | 'sexual' | 'spam' | 'other';

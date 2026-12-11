@@ -4,7 +4,7 @@ to check each path really gets the team in."""
 import itertools
 import random
 
-from app.domain.playoff_paths import team_paths
+from app.domain.playoff_paths import goal_paths, team_paths
 
 
 def _game(week, h, a, hs=None, as_=None):
@@ -49,6 +49,26 @@ def test_a_loss_can_still_leave_a_points_path():
 def test_nothing_once_the_season_is_over():
     done = [g | {"played": True, "home_score": 100.0, "away_score": 90.0} for g in _bubble_league()]
     assert team_paths([1, 2, 3, 4, 5, 6], done, 2, 2) is None
+
+
+def test_the_1_seed_and_a_bye_are_races_of_their_own():
+    ids = [1, 2, 3, 4, 5, 6]
+    # Four spots, two byes. Team 1 (3-0) is the 1 seed with a win; with a
+    # loss to team 3 it's level at 3-1 and points decide it.
+    goals = {g["goal"]: g for g in goal_paths(ids, _bubble_league(), 4, 2, 1)}
+    assert set(goals) == {"bye", "top_seed"}
+    assert goals["top_seed"]["win"]["verdict"] == "in"
+    assert goals["top_seed"]["loss"]["verdict"] == "paths"
+    assert all(p["kind"] == "points" for p in goals["top_seed"]["loss"]["paths"])
+    # Team 2 can only take the 1 seed by winning.
+    two = {g["goal"]: g for g in goal_paths(ids, _bubble_league(), 4, 2, 2)}
+    assert two["top_seed"]["loss"]["verdict"] == "out"
+    assert two["top_seed"]["win"]["verdict"] == "paths"
+    _check(ids, _bubble_league(), 1, 2, two["top_seed"])
+    # Team 6 (0-3) is out of both races: neither is listed.
+    assert goal_paths(ids, _bubble_league(), 4, 2, 6) == []
+    # One bye: the bye is the 1 seed, so it's only the 1 seed.
+    assert [g["goal"] for g in goal_paths(ids, _bubble_league(), 3, 1, 1)] == ["top_seed"]
 
 
 def _check(team_ids, schedule, spots, team, result):
@@ -99,7 +119,7 @@ def test_random_leagues_every_path_gets_the_team_in():
                     schedule.append(_game(week, order[i], order[i + 1], rng.uniform(80, 140), rng.uniform(80, 140)))
                 else:
                     schedule.append(_game(week, order[i], order[i + 1]))
-        spots = rng.choice([3, 4])
+        spots = rng.choice([1, 2, 3, 4])  # 1 and 2: the 1 seed and a bye
         for team in ids:
             result = team_paths(ids, schedule, spots, team)
             checked += _check(ids, schedule, spots, team, result)

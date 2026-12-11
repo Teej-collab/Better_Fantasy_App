@@ -702,6 +702,12 @@ async def path_card(conn, league_id: int, ref: dict) -> dict | None:
     paths = await playoff_paths.get_team_paths(conn, season, league_id, team_id)
     if paths is None:
         return None
+    goal = ref.get("goal") or "playoffs"
+    if goal != "playoffs":
+        # A bye or the 1 seed (2026-12-07): that race's paths instead.
+        paths = next((g for g in paths["goals"] if g["goal"] == goal), None)
+        if paths is None:
+            return None
     world = await playoffs.get_playoff_world(conn, season, league_id)
     names = await _goes_by(conn, league_id, season)
     team_names = {t["team_id"]: t["team_name"] for t in world["teams"]}
@@ -734,6 +740,7 @@ async def path_card(conn, league_id: int, ref: dict) -> dict | None:
         "opponent": key.get(paths["opponent_id"]),
         "record": paths["record"],
         "path": int(pick) if pick is not None else None,
+        "goal": goal,
         "win": win,
         "loss": side(paths.get("loss")),
         "games": [{"code": g["code"], "bracket": g["bracket"], "round": g["round"], "sources": g["sources"], "places": g.get("places"), "weeks": g["weeks"]} for g in world["games"]],
