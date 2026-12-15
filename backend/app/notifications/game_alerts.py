@@ -86,6 +86,15 @@ async def notify_waiver_results(conn, season: int, league_id: int, results: list
 
 # ---- Matchup finals ---------------------------------------------------------
 
+def _game(m: dict) -> tuple[dict | None, dict[str, float]]:
+    """A playoff game spanning weeks (app/domain/playoff_game.py) and each
+    side's combined score in it, or (None, this week's scores)."""
+    pg = m.get("playoff_game")
+    if pg and (pg.get("legs") or 1) > 1 and pg.get("leg"):
+        return pg, {"home": pg["home_total"], "away": pg["away_total"]}
+    return None, {"home": m["home"]["score"], "away": m["away"]["score"]}
+
+
 async def notify_matchup_finals(conn, season: int, week: int, league_id: int) -> int:
     if not await claim_once(conn, f"finals-{league_id}-{season}-{week}"):
         return 0
@@ -95,13 +104,21 @@ async def notify_matchup_finals(conn, season: int, week: int, league_id: int) ->
         home, away = m["home"], m["away"]
         if home["score"] is None or away["score"] is None:
             continue
-        for me, them in ((home, away), (away, home)):
-            result = "win" if me["score"] > them["score"] else "loss" if me["score"] < them["score"] else "tie"
-            await _send(
-                conn, me["owner_id"],
-                formatter.matchup_final(result, them["team_name"], me["score"], them["score"], me["record"], m["matchup_id"]),
-                "notify_fantasy_team", league_id,
-            )
+        # Week one of a two-week playoff game isn't a result: "Bailey
+        # beat you · Next week." went out after week 14's halftime
+        # (2026-12-13). It's a halftime score; the last week's push is
+        # the combined score.
+        pg, total = _game(m)
+        for me, them, mine, theirs in ((home, away, total["home"], total["away"]), (away, home, total["away"], total["home"])):
+            if pg and pg["leg"] < pg["legs"]:
+                payload = formatter.playoff_halftime(pg["label"], pg["leg"], pg["legs"], them["team_name"], mine, theirs, m["matchup_id"])
+            else:
+                result = "win" if mine > theirs else "loss" if mine < theirs else "tie"
+                payload = (
+                    formatter.playoff_game_final(result, pg["label"], them["team_name"], mine, theirs, m["matchup_id"])
+                    if pg else formatter.matchup_final(result, them["team_name"], mine, theirs, me["record"], m["matchup_id"])
+                )
+            await _send(conn, me["owner_id"], payload, "notify_fantasy_team", league_id)
             sent += 1
     return sent
 
@@ -184,6 +201,11 @@ async def check_close_games(conn, season: int, week: int, league_id: int, now: d
         home, away = m["home"], m["away"]
         if home["score"] is None or away["score"] is None:
             continue
+        # A playoff game with another week to come isn't decided tonight;
+        # in its last week the combined score is what's close or not.
+        pg, total = _game(m)
+        if pg and pg["leg"] < pg["legs"]:
+            continue
         left = {"home": _remaining(home), "away": _remaining(away)}
         everyone = left["home"] + left["away"]
         if not everyone:
@@ -194,14 +216,16 @@ async def check_close_games(conn, season: int, week: int, league_id: int, now: d
         kickoff = next(iter(kickoffs))
         if kickoff - now > timedelta(hours=1):
             continue
-        margin = home["score"] - away["score"]
+        margin = total["home"] - total["away"]
         reach = _left_to_score(left["home"] if margin < 0 else left["away"]) + CLOSE_CUSHION
         if abs(margin) > reach:
             continue
         if not await claim_once(conn, f"close-{league_id}-{season}-{week}-{m['matchup_id']}"):
             continue
-        for me, them, mine, theirs in ((home, away, left["home"], left["away"]), (away, home, left["away"], left["home"])):
-            diff = me["score"] - them["score"]
+        for me, them, mine, theirs, diff in (
+            (home, away, left["home"], left["away"], total["home"] - total["away"]),
+            (away, home, left["away"], left["home"], total["away"] - total["home"]),
+        ):
             if diff < 0:
                 title = f"🔥 Close one: you're down {abs(diff):.1f}"
                 body = f"It comes down to {_names(mine)}." if mine else f"Nobody left to play — {them['team_name']} has {_names(theirs)}."

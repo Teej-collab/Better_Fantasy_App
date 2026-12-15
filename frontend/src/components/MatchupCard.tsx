@@ -10,6 +10,7 @@ import { GameOfWeekBadge, HeadlineBadge, RivalryBadge } from "@/components/match
 import { MatchupWriteUps } from "@/components/matchups/MatchupWriteUps";
 import { TeamSummary } from "@/components/matchups/TeamSummary";
 import { HeadToHeadSection } from "@/components/matchups/HeadToHeadSection";
+import { matchupGame } from "@/lib/playoffGame";
 
 const STREAK_ICON: Record<string, string> = { hot: " \u{1F525}", cold: " \u{1F976}", neutral: "" };
 
@@ -71,7 +72,7 @@ export function MatchupCard({ matchup }: { matchup: WeekMatchupContextItem }) {
 
       {open && (
         <div className="flex flex-col gap-4 border-t border-black/10 px-3 py-4 dark:border-white/10">
-          <MatchupWriteUps narrative={matchup.narrative} preview={matchup.preview} week={matchup.week} />
+          <MatchupWriteUps narrative={matchup.narrative} preview={matchup.preview} week={matchup.week} game={matchupGame(matchup.playoff_game)} />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <TeamSummary side={home} />

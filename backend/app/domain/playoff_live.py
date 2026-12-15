@@ -13,18 +13,10 @@ weekly score deviation, scaled by how much of the game is still to play
 (this week's unplayed share, from projected vs scored, plus each week to
 come). A game still undecided never shows 0 or 100.
 """
-import math
-
+from app.domain import playoff_game
 from app.domain.matchup_context import build_week_matchup_context
 from app.domain.playoffs import get_playoff_world
 from app.queries import league as league_queries
-
-_CAP = 99.9
-
-
-def _phi(z: float) -> float:
-    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
-
 
 async def get_live_chances(conn, season: int, league_id: int) -> dict:
     """{"week": n, "games": {code: chance team A advances, 0-100}}."""
@@ -73,9 +65,8 @@ async def get_live_chances(conn, season: int, league_id: int) -> dict:
 
         mean_a, share_a = final(g["team_a_id"])
         mean_b, share_b = final(g["team_b_id"])
-        spread = stdev * math.sqrt(max(share_a + share_b, 1e-6))
-        chance = 100 * _phi((mean_a - mean_b) / spread)
-        games[g["code"]] = round(min(_CAP, max(100 - _CAP, chance)), 1)
+        # Same math as the home card and Live Activity (playoff_game.py).
+        games[g["code"]] = playoff_game.chance(mean_a, share_a, mean_b, share_b, stdev)
     return {"week": week, "games": games}
 
 

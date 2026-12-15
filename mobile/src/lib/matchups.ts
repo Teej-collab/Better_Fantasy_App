@@ -14,6 +14,18 @@ export function orientMatchupForViewer(m: WeekMatchupContextItem, viewerOwnerId:
     ...m,
     home: m.away,
     away: m.home,
+    // A playoff game spanning weeks is home/away-relative too.
+    playoff_game: m.playoff_game
+      ? {
+          ...m.playoff_game,
+          home_prior: m.playoff_game.away_prior,
+          away_prior: m.playoff_game.home_prior,
+          home_total: m.playoff_game.away_total,
+          away_total: m.playoff_game.home_total,
+          home_projected_total: m.playoff_game.away_projected_total,
+          away_projected_total: m.playoff_game.home_projected_total,
+        }
+      : m.playoff_game,
     rivalry: m.rivalry
       ? { ...m.rivalry, all_time_wins_home: m.rivalry.all_time_wins_away, all_time_wins_away: m.rivalry.all_time_wins_home }
       : null,

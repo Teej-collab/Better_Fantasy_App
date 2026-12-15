@@ -75,6 +75,7 @@ from app.domain.live_injuries import get_injury_states
 from app.domain.live_projection import game_clock_by_pro_team, live_projection
 from app.providers.nfl_scoreboard import get_nfl_scoreboard, get_week_scoreboard
 from app.queries import league as league_queries
+from app.queries import leagues as league_queries_leagues
 from app.queries import team_position_rankings as position_rankings_queries
 from app.routers.lineup_shared import map_lineup_error
 
@@ -282,6 +283,29 @@ async def week(request: Request):
     if result is None:
         raise HTTPException(status_code=404, detail="No team found for this owner")
     return result
+
+
+@router.get("/weeks")
+async def weeks(request: Request):
+    """Your Week for every league you're in (2026-12-15): the iPhone app
+    runs one Lock Screen Live Activity per league with a game on, so it
+    needs each league's matchup, not just the active one's. Leagues
+    where you have no team this season are left out."""
+    payload = _require_session(request)
+    active_season = int(_require("ACTIVE_SEASON"))
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        owner_id = await resolve_owner_id(conn, payload)
+        if owner_id is None:
+            return {"leagues": []}
+        leagues = await league_queries_leagues.list_leagues_for_user(conn, payload["user_id"])
+    out = []
+    for lg in leagues:
+        async with pool.acquire() as conn:
+            result = await build_your_week(conn, owner_id, active_season, lg["id"])
+        if result is not None:
+            out.append({"league_id": lg["id"], "league_name": lg["name"], "week": result})
+    return {"leagues": out}
 
 
 # Both moved to app/domain/nfl_schedule.py (2026-09) so

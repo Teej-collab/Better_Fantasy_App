@@ -56,10 +56,21 @@ def _results(matchups: list[dict]) -> list[tuple[dict, dict, dict, float]]:
     out = []
     for m in matchups:
         home, away = m["home"], m["away"]
-        if home["score"] is None or away["score"] is None or home["score"] == away["score"]:
+        if home["score"] is None or away["score"] is None:
             continue
-        winner, loser = (home, away) if home["score"] > away["score"] else (away, home)
-        out.append((m, winner, loser, round(winner["score"] - loser["score"], 2)))
+        # A playoff game spanning weeks (app/domain/playoff_game.py) is
+        # decided only in its last week, on the combined score.
+        pg = m.get("playoff_game")
+        if pg and pg.get("legs", 1) > 1 and pg.get("leg"):
+            if pg["leg"] < pg["legs"]:
+                continue
+            hs, as_ = pg["home_total"], pg["away_total"]
+        else:
+            hs, as_ = home["score"], away["score"]
+        if hs == as_:
+            continue
+        winner, loser = (home, away) if hs > as_ else (away, home)
+        out.append((m, winner, loser, round(abs(hs - as_), 2)))
     return out
 
 
@@ -110,9 +121,12 @@ def _power_rank_facts(matchups: list[dict], ranks: dict[int, int], who: Who) -> 
     for m in top4_games:
         home, away = m["home"], m["away"]
         result = ""
-        if home["score"] is not None and away["score"] is not None and home["score"] != away["score"]:
-            winner, loser = (home, away) if home["score"] > away["score"] else (away, home)
-            result = f" — {who(winner['team_name'])} won {winner['score']}-{loser['score']}"
+        decided = {id(r[0]): r for r in _results([m])}
+        if id(m) in decided:
+            _m, winner, loser, margin = decided[id(m)]
+            result = f" — {who(winner['team_name'])} won by {margin}"
+        elif (m.get("playoff_game") or {}).get("legs", 1) > 1 and home["score"] is not None and away["score"] is not None:
+            result = f" — a {m['playoff_game']['legs']}-week playoff game, not decided yet (see RESULTS)"
         facts.append(
             f"Top-4 power-ranked showdown: #{ranks[home['team_id']]} {who(home['team_name'])} vs "
             f"#{ranks[away['team_id']]} {who(away['team_name'])}{result}"

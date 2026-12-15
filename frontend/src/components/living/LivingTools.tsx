@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { gameView } from "@/lib/playoffGame";
 import { useRef, useState } from "react";
 import { submitLineupSwap, type MatchupContextSide, type NflGame, type RosterEntry, type RosterPlayer, type WatchPartyRoom, type WeekMatchupContextItem, type YourWeekMatchup } from "@/lib/api";
 import { fmt, isStarter, when } from "@/lib/livingHome";
@@ -263,14 +264,16 @@ export function OpponentIntelCard({ them, title, players }: { them: MatchupConte
 
 // After Thursday: where you stand going into Sunday.
 export function HeadStartCard({ matchup }: { matchup: YourWeekMatchup }) {
-  const margin = (matchup.my_score ?? 0) - (matchup.opponent_score ?? 0);
+  // A playoff game spanning weeks counts the earlier weeks too.
+  const g = gameView(matchup);
+  const margin = (g.myScore ?? 0) - (g.oppScore ?? 0);
   if ((matchup.my_score ?? 0) + (matchup.opponent_score ?? 0) === 0) return null;
   const up = margin >= 0;
   return (
     <Panel tint={up ? UP : WARN}>
       <Kicker color={up ? UP : WARN}>{up ? "Head start" : "Playing catch-up"}</Kicker>
       <p className="text-sm leading-5">
-        You&apos;re {up ? "up" : "down"} {Math.abs(margin).toFixed(1)} going into Sunday ({fmt(matchup.my_score)}–{fmt(matchup.opponent_score)}), with {matchup.my_yet_to_play} left to their{" "}
+        You&apos;re {up ? "up" : "down"} {Math.abs(margin).toFixed(1)} going into Sunday ({fmt(g.myScore)}–{fmt(g.oppScore)}{g.game ? " combined" : ""}), with {matchup.my_yet_to_play} left to their{" "}
         {matchup.opponent_yet_to_play}.
       </p>
     </Panel>
@@ -373,8 +376,25 @@ export function GameWindowsCard({ me, them, now }: { me: MatchupContextSide; the
 }
 
 // The Monday math: how much your remaining players need to outscore theirs.
-export function WhatYouNeedCard({ me, them, winProbability }: { me: MatchupContextSide; them: MatchupContextSide; winProbability: number | null }) {
-  const margin = (me.score ?? 0) - (them.score ?? 0);
+// carry: your lead from earlier weeks of a playoff game that spans weeks
+// (lib/playoffGame.ts). halftime: the game has another week after this one.
+// advance: a playoff game, so the chance is to advance.
+export function WhatYouNeedCard({
+  me,
+  them,
+  winProbability,
+  carry = 0,
+  halftime = false,
+  advance = false,
+}: {
+  me: MatchupContextSide;
+  them: MatchupContextSide;
+  winProbability: number | null;
+  carry?: number;
+  halftime?: boolean;
+  advance?: boolean;
+}) {
+  const margin = (me.score ?? 0) - (them.score ?? 0) + carry;
   const mine = stillToPlay(me);
   const theirs = stillToPlay(them);
   const myLeft = mine.reduce((s, p) => s + leftToScore(p), 0);
@@ -397,7 +417,7 @@ export function WhatYouNeedCard({ me, them, winProbability }: { me: MatchupConte
           <p className="text-sm">
             {need <= 0
               ? `You're ahead even if everyone hits projection — they need ${(margin + myLeft - theirLeft).toFixed(1)} more than projected to catch you.`
-              : `to beat ${theirs.length === 0 ? "their final" : "their players' projection"} (projected to add ${myLeft.toFixed(1)})`}
+              : `to ${halftime ? "lead going into next week" : "beat"} ${theirs.length === 0 ? "their final" : "their players' projection"} (projected to add ${myLeft.toFixed(1)})`}
           </p>
         </>
       )}
@@ -424,7 +444,7 @@ export function WhatYouNeedCard({ me, them, winProbability }: { me: MatchupConte
       </div>
       {winProbability != null && (
         <span className="self-start">
-          <Chip color={color}>{Math.round(winProbability)}% to win</Chip>
+          <Chip color={color}>{Math.round(winProbability)}% to {advance ? "advance" : "win"}</Chip>
         </span>
       )}
     </Panel>

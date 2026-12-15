@@ -8,6 +8,7 @@ import { ObYourWeek } from '@/components/ob/ObYourWeek';
 import { Display, Text } from '@/components/Text';
 import { TeamAvatar } from '@/components/ui';
 import { Colors, Fonts, OwnersBox, Radius, Spacing } from '@/constants/theme';
+import { gameView, halftimeLine } from '@/lib/playoffGame';
 import { seasonalEmblem } from '@/lib/seasonal';
 import type { MatchupContextSide, YourWeek } from '@/lib/types';
 
@@ -51,39 +52,58 @@ function YourWeekClassic(props: YourWeekProps) {
   const { myWeek } = props;
   const m = myWeek.matchup!;
   const isLive = m.started && props.isGameDay && !props.final;
-  const winning = m.my_score !== null && m.opponent_score !== null && m.my_score >= m.opponent_score;
-  const margin = Math.abs((m.my_score ?? 0) - (m.opponent_score ?? 0));
-  const tie = props.final && m.my_score === m.opponent_score;
-  const result = !props.final ? null : tie ? 'tie' : winning ? 'win' : 'loss';
+  // A playoff game spanning weeks shows the combined score and the
+  // game's projection and chance (lib/playoffGame.ts); a finished week
+  // that isn't its last is halftime, not a result.
+  const g = gameView(m);
+  const winning = g.myScore !== null && g.oppScore !== null && g.myScore >= g.oppScore;
+  const margin = Math.abs((g.myScore ?? 0) - (g.oppScore ?? 0));
+  const halftime = props.final && g.halftime;
+  const tie = props.final && g.myScore === g.oppScore;
+  const result = !props.final || halftime ? null : tie ? 'tie' : winning ? 'win' : 'loss';
   const resultColor = result === 'win' ? Colors.win : result === 'loss' ? Colors.loss : Colors.textSecondary;
   // The scores are bare numbers on screen; say whose is whose.
   const pts = (n: number | null) => `${(n ?? 0).toFixed(1)} points`;
-  const scoreLabel = `${myWeek.team_name} ${pts(m.my_score)}, projected ${m.my_projected_total.toFixed(1)}. ${m.opponent_team_name} ${pts(m.opponent_score)}, projected ${m.opponent_projected_total.toFixed(1)}.${m.win_probability !== null ? ` ${Math.round(m.win_probability)}% chance to win.` : ''} ${m.my_yet_to_play} of your starters yet to play, ${m.my_in_play} playing now.`;
+  const scoreLabel = `${g.roundLabel ? `${g.roundLabel}, combined score. ` : ''}${myWeek.team_name} ${pts(g.myScore)}, projected ${g.myProjected.toFixed(1)}. ${m.opponent_team_name} ${pts(g.oppScore)}, projected ${g.oppProjected.toFixed(1)}.${m.win_probability !== null ? ` ${Math.round(m.win_probability)}% chance to ${g.game ? 'advance' : 'win'}.` : ''} ${m.my_yet_to_play} of your starters yet to play, ${m.my_in_play} playing now.`;
   const open = () => router.push({ pathname: '/matchup/[id]', params: { id: String(m.matchup_id) } });
 
   return (
     <NeonPanel ring={isLive ? Colors.live : result ? resultColor : (props.colors ?? props.color)} contentStyle={styles.card}>
+      {/* The pills sit under the league name, not beside it: beside a
+          Live pill and "Playoffs · Week 14" the name broke mid-word
+          ("WEEKEN / D LEA…", 2026-12-13). */}
       <View style={styles.header}>
         {/* October's spider-web emblem and the like (lib/seasonal.ts). */}
         <Image source={seasonalEmblem()} style={styles.emblem} contentFit="contain" />
-        <Display style={styles.league} numberOfLines={2}>
-          {props.leagueName ?? 'Your Week'}
-        </Display>
-        {isLive && (
-          <View style={styles.livePill}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>Live</Text>
+        <View style={styles.headerText}>
+          <Display style={styles.league} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {props.leagueName ?? 'Your Week'}
+          </Display>
+          <View style={styles.pills}>
+            {isLive && (
+              <View style={styles.livePill}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>Live</Text>
+              </View>
+            )}
+            {myWeek.week !== null && (
+              <View style={styles.weekPill}>
+                <Text style={styles.weekText} numberOfLines={1}>
+                  {g.roundLabel ?? `${m.is_playoff ? 'Playoffs · ' : ''}Week ${myWeek.week}`}
+                  {result ? ' · Final' : halftime ? ' · Halftime' : ''}
+                </Text>
+              </View>
+            )}
           </View>
-        )}
-        {myWeek.week !== null && (
-          <View style={styles.weekPill}>
-            <Text style={styles.weekText}>
-              {m.is_playoff ? 'Playoffs · ' : ''}Week {myWeek.week}
-              {result ? ' · Final' : ''}
-            </Text>
-          </View>
-        )}
+        </View>
       </View>
+
+      {halftime && (
+        <View style={[styles.resultBanner, { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.2)' }]}>
+          <Text style={[styles.resultKicker, { color: Colors.textSecondary }]}>Halftime · {g.game!.legs - (g.game!.leg ?? 0) === 1 ? 'one week to go' : `${g.game!.legs - (g.game!.leg ?? 0)} weeks to go`}</Text>
+          <Text style={styles.resultText}>{halftimeLine(g.myScore ?? 0, g.oppScore ?? 0, m.opponent_owner_name ?? m.opponent_team_name)}</Text>
+        </View>
+      )}
 
       {result && (
         <View style={[styles.resultBanner, { backgroundColor: `${resultColor}24`, borderColor: `${resultColor}66` }]}>
@@ -105,21 +125,23 @@ function YourWeekClassic(props: YourWeekProps) {
           <ScoreBlock
             name={m.my_owner_name ?? myWeek.team_name}
             logoUrl={m.my_logo_url}
-            score={m.my_score}
-            projected={m.my_projected_total}
+            score={g.myScore}
+            projected={g.myProjected}
             lead={winning}
             outcome={result === 'win' ? 'W' : result === 'loss' ? 'L' : result === 'tie' ? 'T' : undefined}
           />
           <ScoreBlock
             name={m.opponent_owner_name ?? m.opponent_team_name}
             logoUrl={m.opponent_logo_url}
-            score={m.opponent_score}
-            projected={m.opponent_projected_total}
+            score={g.oppScore}
+            projected={g.oppProjected}
             lead={!winning}
             outcome={result === 'win' ? 'L' : result === 'loss' ? 'W' : result === 'tie' ? 'T' : undefined}
             right
           />
         </View>
+
+        {g.weekLine && <Text style={styles.weekLine}>{g.weekLine}</Text>}
 
         {m.win_probability !== null && (
           <WinProbabilityBar left={m.win_probability} right={Math.round((100 - m.win_probability) * 10) / 10} />
@@ -280,8 +302,11 @@ function TeamInfo(props: {
 const styles = StyleSheet.create({
   card: { gap: Spacing.lg, backgroundColor: '#0f1318' },
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  headerText: { flex: 1, minWidth: 0, gap: 6 },
+  pills: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
   emblem: { width: 36, height: 36 },
-  league: { flex: 1, fontSize: 18, fontFamily: Fonts.displayBold },
+  league: { fontSize: 18, fontFamily: Fonts.displayBold },
+  weekLine: { color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center', marginTop: Spacing.sm, fontVariant: ['tabular-nums'] },
   livePill: {
     flexDirection: 'row',
     alignItems: 'center',

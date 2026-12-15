@@ -53,6 +53,7 @@ import {
   useWeekPowerRankings,
 } from '@/lib/queries';
 import type { LeagueActivityItem, MatchupContextSide, Poll, Rivalry, StandingsRow, WeekMatchupContextItem } from '@/lib/types';
+import { matchupGame, roundLabel } from '@/lib/playoffGame';
 
 const MAX_WEEK = 17;
 
@@ -475,11 +476,14 @@ function ScoreboardCard({ matchup, mine, myOwnerId }: { matchup: WeekMatchupCont
   const odds = home.win_probability !== null && away.win_probability !== null;
   const homeMine = home.owner_id === myOwnerId;
   const awayMine = away.owner_id === myOwnerId;
+  // A playoff game spanning weeks: combined scores and the game's projection (lib/playoffGame.ts).
+  const g = matchupGame(matchup.playoff_game);
+  const kicker = [mine ? 'YOUR MATCHUP' : null, g ? `${roundLabel(g)} · combined`.toUpperCase() : null].filter(Boolean).join(' · ');
   return (
     <EliteCard tone={mine ? 'orange' : 'plain'} style={styles.scoreCard}>
-      {mine && <Text style={[eliteText.kickerCaps, styles.scoreKicker, { color: Elite.peach }]}>YOUR MATCHUP</Text>}
-      <ScoreRow side={home} opponent={away} onPress={open} />
-      <ScoreRow side={away} opponent={home} onPress={open} />
+      {kicker ? <Text style={[eliteText.kickerCaps, styles.scoreKicker, { color: Elite.peach }]}>{kicker}</Text> : null}
+      <ScoreRow side={home} opponent={away} onPress={open} total={g ? [g.home_total, g.away_total, g.home_projected_total] : null} />
+      <ScoreRow side={away} opponent={home} onPress={open} total={g ? [g.away_total, g.home_total, g.away_projected_total] : null} />
       {odds && (
         <View style={styles.scoreOdds}>
           <EliteWinBar
@@ -487,8 +491,8 @@ function ScoreboardCard({ matchup, mine, myOwnerId }: { matchup: WeekMatchupCont
             right={away.win_probability!}
             leftColor={homeMine ? Elite.orange : Elite.green}
             rightColor={awayMine ? Elite.orange : homeMine ? Elite.green : Elite.blue}
-            leftLabel={`${Math.round(home.win_probability!)}%${homeMine ? ' to win' : ''}`}
-            rightLabel={`${Math.round(away.win_probability!)}%${awayMine ? ' to win' : ''}`}
+            leftLabel={`${Math.round(home.win_probability!)}%${homeMine ? (g ? ' to advance' : ' to win') : ''}`}
+            rightLabel={`${Math.round(away.win_probability!)}%${awayMine ? (g ? ' to advance' : ' to win') : ''}`}
           />
         </View>
       )}
@@ -496,8 +500,22 @@ function ScoreboardCard({ matchup, mine, myOwnerId }: { matchup: WeekMatchupCont
   );
 }
 
-function ScoreRow({ side, opponent, onPress }: { side: MatchupContextSide; opponent: MatchupContextSide; onPress: () => void }) {
-  const leading = side.score !== null && opponent.score !== null && side.score > opponent.score;
+// total: [this side's combined score, the other's, this side's game projection]
+// for a playoff game spanning weeks.
+function ScoreRow({
+  side,
+  opponent,
+  onPress,
+  total,
+}: {
+  side: MatchupContextSide;
+  opponent: MatchupContextSide;
+  onPress: () => void;
+  total?: [number, number, number] | null;
+}) {
+  const leading = total ? total[0] > total[1] : side.score !== null && opponent.score !== null && side.score > opponent.score;
+  const score = total ? total[0] : side.score;
+  const projected = total ? total[2] : side.projected_total;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.scoreRow, pressed && styles.pressed]}>
       <TeamAvatar name={side.owner_name ?? side.team_name} logoUrl={side.logo_url} size={40} />
@@ -515,8 +533,8 @@ function ScoreRow({ side, opponent, onPress }: { side: MatchupContextSide; oppon
         </Text>
       </View>
       <View style={styles.alignEnd}>
-        <Text style={[styles.scoreValue, leading && styles.scoreLead]}>{side.score !== null ? side.score.toFixed(1) : '—'}</Text>
-        {side.projected_total !== null && <Text style={eliteText.small}>Proj {side.projected_total.toFixed(1)}</Text>}
+        <Text style={[styles.scoreValue, leading && styles.scoreLead]}>{score !== null ? score.toFixed(1) : '—'}</Text>
+        {projected !== null && <Text style={eliteText.small}>Proj {projected.toFixed(1)}</Text>}
       </View>
     </Pressable>
   );

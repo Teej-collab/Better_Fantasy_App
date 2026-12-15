@@ -5,6 +5,7 @@ import { trackTap } from "@/lib/analyticsEvents";
 import { DESTINATIONS } from "@/lib/navDestinations";
 import { panelGlowStyle } from "@/lib/sectionColors";
 import { ELITE, EliteCard, SATISFY } from "@/components/elite/Elite";
+import type { MatchupPlayoffGame } from "@/lib/api";
 
 // A matchup's write-ups (2026-10-22), right under the score card:
 // `narrative` is the current one (the preview before kickoff, the recap
@@ -21,7 +22,10 @@ export function MatchupWriteUps({
   preview,
   week,
   elite = false,
+  game = null,
 }: {
+  // A playoff game spanning weeks: week one's recap is a halftime report.
+  game?: MatchupPlayoffGame | null;
   narrative: string | null;
   preview: string | null | undefined;
   week: number;
@@ -48,7 +52,7 @@ export function MatchupWriteUps({
         <WriteUpCard
           color={RECAP}
           kicker={`📰 Week ${week} recap`}
-          sub="How it went down"
+          sub={game ? ((game.leg ?? 1) < game.legs ? `${game.label} · halftime report` : `${game.label} · the final word`) : "How it went down"}
           text={recap}
           target="matchup.recap_open"
           elite={elite ? `The Week ${week} Recap` : undefined}

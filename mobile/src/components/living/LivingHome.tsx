@@ -96,6 +96,7 @@ import {
   useWatchPartyRooms,
   useWinProbHistory,
 } from '@/lib/queries';
+import { gameView, halftimeLine, matchupGame, roundLabel } from '@/lib/playoffGame';
 import type { MatchupContextSide, WeekMatchupContextItem, YourWeek } from '@/lib/types';
 import { buildKickoffCountdownItem, buildLeagueTickerItems, buildTickerItems } from '@/lib/ticker';
 import { lastRun } from '@/lib/waiverClaims';
@@ -110,6 +111,9 @@ function lastWeekAsYourWeek(
   teamId: number,
 ): YourWeek {
   const { item, me, them } = last;
+  // The playoff game from your side, so last week's card shows the combined score.
+  const pg = matchupGame(item.playoff_game);
+  const home = item.home.team_id === me.team_id;
   return {
     season,
     week,
@@ -141,6 +145,22 @@ function lastWeekAsYourWeek(
       opponent_score: them.score,
       opponent_projected_total: them.projected_total ?? them.score ?? 0,
       win_probability: me.win_probability,
+      playoff_game: pg
+        ? {
+            label: pg.label,
+            leg: pg.leg,
+            legs: pg.legs,
+            weeks: pg.weeks,
+            weeks_after: pg.weeks_after,
+            my_prior: home ? pg.home_prior : pg.away_prior,
+            opponent_prior: home ? pg.away_prior : pg.home_prior,
+            my_total: home ? pg.home_total : pg.away_total,
+            opponent_total: home ? pg.away_total : pg.home_total,
+            my_projected_total: home ? pg.home_projected_total : pg.away_projected_total,
+            opponent_projected_total: home ? pg.away_projected_total : pg.home_projected_total,
+            win_probability: me.win_probability ?? 50,
+          }
+        : null,
     },
   };
 }
@@ -230,6 +250,11 @@ export function LivingHome() {
   const color = PHASE_COLOR[phase];
   const weekMatchups = context?.matchups ?? [];
   const mine = sideFor(weekMatchups, teamId);
+  // A playoff game spanning weeks (lib/playoffGame.ts): margins are the
+  // combined score's, and a week that isn't the game's last decides nothing.
+  const g = m ? gameView(m) : null;
+  const gameMargin = (g?.myScore ?? 0) - (g?.oppScore ?? 0);
+  const carry = g?.game ? g.game.my_prior - g.game.opponent_prior : 0;
   const name = me?.display_name ?? null;
   const day = dayName(now);
   const live = games.some((g) => g.state === 'in');
@@ -265,8 +290,8 @@ export function LivingHome() {
   switch (phase) {
     // Your matchup is decided and the week hasn't flipped yet.
     case 'final': {
-      const my = m?.my_score ?? 0;
-      const their = m?.opponent_score ?? 0;
+      const my = g?.myScore ?? 0;
+      const their = g?.oppScore ?? 0;
       const won = my > their;
       const tie = my === their;
       const closest =
@@ -280,10 +305,14 @@ export function LivingHome() {
             };
           })
           .sort((a, b) => a.margin - b.margin)[0] ?? null;
-      header = {
-        kicker: `${day} · Final`,
-        title: tie ? `A tie in Week ${week}` : won ? `You won Week ${week}` : `Week ${week} got away`,
-      };
+      header = g?.halftime
+        ? { kicker: `${roundLabel(g.game!)} · Halftime`, title: halftimeLine(my, their, m?.opponent_owner_name ?? m?.opponent_team_name ?? 'them') }
+        : g?.game
+          ? { kicker: `${day} · ${g.game.label} final`, title: tie ? `The ${g.game.label.toLowerCase()} is tied` : won ? `You won the ${g.game.label.toLowerCase()}` : `The ${g.game.label.toLowerCase()} got away` }
+          : {
+              kicker: `${day} · Final`,
+              title: tie ? `A tie in Week ${week}` : won ? `You won Week ${week}` : `Week ${week} got away`,
+            };
       body = (
         <>
           <View style={styles.buttons}>
@@ -451,7 +480,7 @@ export function LivingHome() {
     // Games on with your players in them.
     case 'live': {
       const liveGames = games.filter((g) => g.state === 'in');
-      const margin = (m?.my_score ?? 0) - (m?.opponent_score ?? 0);
+      const margin = gameMargin;
       const onNow = (mine?.me.roster ?? [])
         .filter((p) => isStarter(p.lineup_slot) && p.game_status === 'in_progress')
         .sort((a, b) => (b.points_scored ?? 0) - (a.points_scored ?? 0));
@@ -482,14 +511,15 @@ export function LivingHome() {
     // before the night game shows the same cards.
     case 'mon':
     case 'sweat': {
-      const margin = (m?.my_score ?? 0) - (m?.opponent_score ?? 0);
+      const margin = gameMargin;
       header = {
         kicker: `${etDayHour(now).day === 1 ? 'Monday Night' : `${day} night`} · The sweat`,
-        title: margin >= 0 ? 'Hold on tonight' : 'It comes down to tonight',
+        // Week one of a two-week game doesn't come down to tonight.
+        title: g?.halftime ? (margin >= 0 ? 'Build the lead tonight' : 'Cut into it tonight') : margin >= 0 ? 'Hold on tonight' : 'It comes down to tonight',
       };
       body = (
         <>
-          {mine && <WhatYouNeedCard me={mine.me} them={mine.them} winProbability={m?.win_probability ?? null} />}
+          {mine && <WhatYouNeedCard me={mine.me} them={mine.them} winProbability={m?.win_probability ?? null} carry={carry} halftime={g?.halftime} advance={!!g?.game} />}
           {turning}
           <TonightGamesCard games={tonightGames} title="Tonight" findGamecastId={findGamecastId} />
           {betsCard}

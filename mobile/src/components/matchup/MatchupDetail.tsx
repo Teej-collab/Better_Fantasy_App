@@ -31,6 +31,7 @@ import { nflTeamName, sleeperHeadshotUrl, teamLogoUrl } from '@/lib/nflTeams';
 import { openPlayer, useGamecastIdFinder, useMe, useScoringRates } from '@/lib/queries';
 import { starterSortIndex } from '@/lib/rosterSlots';
 import type { MatchupContextSide, RosterPlayer, WeekMatchupContextItem } from '@/lib/types';
+import { matchupGame, roundLabel } from '@/lib/playoffGame';
 
 // Port of the web's MatchupDetailPanel (frontend/src/components/
 // matchups/): badges and score header, starting lineups (+ bench) side
@@ -50,7 +51,7 @@ export function MatchupDetail({ matchup }: { matchup: WeekMatchupContextItem }) 
       <Jumbotron matchup={matchup} />
       <ShareButton shareRef={{ kind: 'matchup', matchup_id: matchup.matchup_id }} title={`Week ${matchup.week}: ${home.team_name} vs ${away.team_name}`} />
 
-      <MatchupWriteUps narrative={matchup.narrative} preview={matchup.preview ?? null} week={matchup.week} />
+      <MatchupWriteUps narrative={matchup.narrative} preview={matchup.preview ?? null} week={matchup.week} game={matchupGame(matchup.playoff_game)} />
 
       <EliteCard style={styles.duelCard}>
         <View style={styles.spread}>
@@ -105,6 +106,9 @@ function Jumbotron({ matchup }: { matchup: WeekMatchupContextItem }) {
   const awayMine = away.owner_id === myOwnerId;
   const [tierColor, tierBg] = TIER_COLORS[matchup.rivalry?.tier ?? ''] ?? TIER_COLORS.Developing;
   const odds = home.win_probability !== null && away.win_probability !== null;
+  // A playoff game spanning weeks (lib/playoffGame.ts): the combined score
+  // big, the game's projection, and the chance to advance.
+  const g = matchupGame(matchup.playoff_game);
   return (
     <EliteCard tone="orange" style={styles.jumbo}>
       <View style={styles.bulbs} pointerEvents="none" />
@@ -113,7 +117,7 @@ function Jumbotron({ matchup }: { matchup: WeekMatchupContextItem }) {
           {matchup.is_game_of_the_week && <Badge text="GAME OF THE WEEK" color="#1a0b00" bg={Elite.peach} />}
           {matchup.headline && <Badge text={matchup.headline.toUpperCase()} color={Elite.blue} bg="rgba(125,211,252,0.15)" />}
           {matchup.is_rivalry && matchup.rivalry && <Badge text={`${matchup.rivalry.emoji ?? '🔥'} ${matchup.rivalry.name}`} color={tierColor} bg={tierBg} />}
-          {matchup.is_playoff && <Badge text="PLAYOFFS" color="#c4b5fd" bg="rgba(167,139,250,0.2)" />}
+          {matchup.is_playoff && <Badge text={g ? roundLabel(g).toUpperCase() : 'PLAYOFFS'} color="#c4b5fd" bg="rgba(167,139,250,0.2)" />}
         </View>
       )}
       <View style={styles.teams}>
@@ -122,8 +126,8 @@ function Jumbotron({ matchup }: { matchup: WeekMatchupContextItem }) {
         <TeamBlock side={away} week={matchup.week} ring={awayMine ? Elite.orange : Elite.grey} />
       </View>
       <View style={styles.scores}>
-        <ScoreTile side={home} opponent={away} mine={homeMine} />
-        <ScoreTile side={away} opponent={home} mine={awayMine} />
+        <ScoreTile side={home} opponent={away} mine={homeMine} game={g ? { total: g.home_total, other: g.away_total, projected: g.home_projected_total, leg: g.leg ?? 1 } : null} />
+        <ScoreTile side={away} opponent={home} mine={awayMine} game={g ? { total: g.away_total, other: g.home_total, projected: g.away_projected_total, leg: g.leg ?? 1 } : null} />
       </View>
       {odds && (
         <EliteWinBar
@@ -131,7 +135,7 @@ function Jumbotron({ matchup }: { matchup: WeekMatchupContextItem }) {
           right={away.win_probability!}
           leftColor={homeMine || !awayMine ? Elite.orange : Elite.green}
           rightColor={awayMine ? Elite.orange : Elite.green}
-          leftLabel={`${Math.round(home.win_probability!)}% TO WIN`}
+          leftLabel={`${Math.round(home.win_probability!)}% ${g ? 'TO ADVANCE' : 'TO WIN'}`}
           rightLabel={`${Math.round(away.win_probability!)}%`}
         />
       )}
@@ -190,15 +194,34 @@ function ledSize(text: string) {
   return text.length <= 5 ? null : { fontSize: 38, lineHeight: 54 };
 }
 
-function ScoreTile({ side, opponent, mine }: { side: MatchupContextSide; opponent: MatchupContextSide; mine: boolean }) {
-  const leading = side.score !== null && opponent.score !== null && side.score > opponent.score;
-  const score = side.score !== null ? side.score.toFixed(1) : '0.0';
+// game: a playoff game spanning weeks — the tile shows its combined score
+// and projection, and this week's score underneath once it's week two.
+function ScoreTile({
+  side,
+  opponent,
+  mine,
+  game,
+}: {
+  side: MatchupContextSide;
+  opponent: MatchupContextSide;
+  mine: boolean;
+  game?: { total: number; other: number; projected: number; leg: number } | null;
+}) {
+  const leading = game ? game.total > game.other : side.score !== null && opponent.score !== null && side.score > opponent.score;
+  const score = game ? game.total.toFixed(1) : side.score !== null ? side.score.toFixed(1) : '0.0';
   return (
     <View style={[styles.scoreTile, { borderColor: leading ? 'rgba(57,255,20,0.35)' : mine ? 'rgba(255,122,26,0.35)' : Elite.line }]}>
       <Text style={[styles.led, ledSize(score), leading ? styles.ledLead : mine ? styles.ledMine : null]} numberOfLines={1}>
         {score}
       </Text>
-      {side.projected_total !== null && <LiveProjection live={side.projected_total} pregame={side.pregame_projected_total} />}
+      {game ? (
+        <>
+          <Text style={styles.proj}>Proj {game.projected.toFixed(1)}</Text>
+          {game.leg > 1 && <Text style={styles.proj}>This week {(side.score ?? 0).toFixed(1)}</Text>}
+        </>
+      ) : (
+        side.projected_total !== null && <LiveProjection live={side.projected_total} pregame={side.pregame_projected_total} />
+      )}
     </View>
   );
 }

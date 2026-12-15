@@ -39,6 +39,7 @@ from app.db import get_pool, on_own_conn
 from app.domain import narrative_engine
 from app.domain.live_injuries import get_injury_states
 from app.domain.live_projection import game_clock_by_pro_team, live_projection, live_team_total, remaining_share
+from app.domain.playoff_game import frame as playoff_frame, game_for_matchup, regular_season_ppg
 from app.domain.nfl_schedule import (
     game_status_by_pro_team,
     live_status_by_pro_team,
@@ -184,6 +185,9 @@ def _side_dict(
         # fixed pregame sum.
         "projected_total": live_team_total(roster_rows, game_clock or {}, _injury_state_map(injuries)),
         "pregame_projected_total": _projected_total(roster_rows),
+        # How much of this team's week is still to play, 0..1 — the
+        # whole-game playoff chance (app/domain/playoff_game.py) needs it.
+        "remaining_share": remaining_share(roster_rows, game_clock or {}, _injury_state_map(injuries)),
         "roster": _roster_list(
             roster_rows, schedule_by_pro_team, live_status_by_pro_team_map, rankings, game_status_by_pro_team_map,
             game_clock, injuries,
@@ -200,6 +204,39 @@ def _side_dict(
         "clutch_choke": clutch_choke,
         "win_probability": win_probability,
     }
+
+
+async def _attach_playoff_game(conn, entry, score_stdev) -> None:
+    """A playoff game can span weeks (app/domain/playoff_game.py): adds
+    the whole game — round name, which week of it this is, each side's
+    running and projected game totals — and makes each side's
+    win_probability its chance to advance (week_win_probability keeps
+    this week's alone). Real report, 2026-12-13: week one of a two-week
+    semifinal showed 0% / 100% and its recap called it a loss."""
+    entry["playoff_game"] = None
+    if not entry["is_playoff"]:
+        return
+    game = await game_for_matchup(conn, entry["matchup_id"])
+    if game is None:
+        return
+    home, away = entry["home"], entry["away"]
+
+    def live(side):
+        return {"score": side["score"], "projected": side["projected_total"], "share": side["remaining_share"]}
+
+    f = playoff_frame(
+        game, entry["week"], home["team_id"], away["team_id"], live(home), live(away),
+        await regular_season_ppg(conn, entry["season"], entry["league_id"]), score_stdev,
+    )
+    entry["playoff_game"] = {
+        "label": f["label"], "leg": f["leg"], "legs": f["legs"], "weeks": f["weeks"], "weeks_after": f["weeks_after"],
+        "home_prior": f["my_prior"], "away_prior": f["opponent_prior"],
+        "home_total": f["my_total"], "away_total": f["opponent_total"],
+        "home_projected_total": f["my_projected_total"], "away_projected_total": f["opponent_projected_total"],
+    }
+    for side, chance in ((home, f["win_probability"]), (away, round(100 - f["win_probability"], 1))):
+        side["week_win_probability"] = side["win_probability"]
+        side["win_probability"] = chance
 
 
 def _attach_result_streaks(entry, result_streaks):
@@ -436,6 +473,8 @@ async def build_week_matchup_context(conn, season: int, week: int, league_id: in
             game_clock, injuries,
         )
         _attach_result_streaks(entry, result_streaks)
+        async with pool.acquire() as c:
+            await _attach_playoff_game(c, entry, score_stdev)
         # Cache read only — never triggers a live generation here. See
         # narrative_engine.get_cached_narrative's own docstring for why
         # (up to ~7 sequential Claude calls on one page load otherwise).
@@ -542,6 +581,7 @@ async def build_matchup_detail(conn, matchup_id: int, generate: str = "later") -
         game_clock, injuries,
     )
     _attach_result_streaks(entry, result_streaks)
+    await _attach_playoff_game(conn, entry, score_stdev)
     # The one path allowed to trigger a generation — a single matchup per
     # request, a bounded cost — but in the background, never holding up
     # this response. See narrative_engine.

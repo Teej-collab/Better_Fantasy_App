@@ -458,6 +458,32 @@ def matchup_final(result: str, opponent: str, mine: float, theirs: float, record
     return _payload(title, body, _matchup_url(matchup_id), "matchup_final", f"final-{matchup_id}")
 
 
+def playoff_halftime(label: str, leg: int, legs: int, opponent: str, mine: float, theirs: float, matchup_id: int) -> dict:
+    """The end of a week that isn't the end of a playoff game (a round
+    can span weeks — app/domain/playoff_game.py)."""
+    left = legs - leg
+    rest = "One week to go" if left == 1 else f"{left} weeks to go"
+    if mine > theirs:
+        title = f"📈 {label}: you lead {opponent} by {mine - theirs:.1f}"
+    elif mine < theirs:
+        title = f"⏱️ {label}: you trail {opponent} by {theirs - mine:.1f}"
+    else:
+        title = f"🤝 {label}: dead even with {opponent}"
+    return _payload(title, f"{mine:.1f}–{theirs:.1f} after week {leg} of {legs}. {rest}.", _matchup_url(matchup_id), "matchup_final", f"final-{matchup_id}")
+
+
+def playoff_game_final(result: str, label: str, opponent: str, mine: float, theirs: float, matchup_id: int) -> dict:
+    """The last week of a multi-week playoff game, on the combined score."""
+    score = f"{mine:.1f}–{theirs:.1f} combined"
+    if result == "win":
+        title = "🏆 Champions!" if label == "Championship" else f"🏆 You won the {label.lower()} over {opponent}"
+    elif result == "loss":
+        title = f"{opponent} won the {label.lower()}"
+    else:
+        title = f"🤝 {label} tied with {opponent}"
+    return _payload(title, score, _matchup_url(matchup_id), "matchup_final", f"final-{matchup_id}")
+
+
 def pregame_starter_out(player_name: str, status: str, kickoff: str, matchup_id: int | None, tag: str) -> dict:
     return _payload(
         f"🚨 {player_name} is {status} — he's in your lineup",

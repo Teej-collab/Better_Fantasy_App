@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { MatchupContextSide, TeamTouchdown, WeekMatchupContextItem } from "@/lib/api";
+import { matchupGame, roundLabel } from "@/lib/playoffGame";
 import { PlayoffBadge } from "@/components/PlayoffBadge";
 import { BenchCrimeBadge, ClutchChokeBadge, GameOfWeekBadge, HeadlineBadge, RivalryBadge } from "@/components/matchups/MatchupBadges";
 import { LogoAvatar, RecordWithStreak } from "@/components/matchups/MatchupScoreHeader";
@@ -31,7 +32,7 @@ export function MatchupDetailPanel({ matchup, myOwnerId = null }: { matchup: Wee
     <div className="flex flex-col gap-5">
       <Jumbotron matchup={matchup} myOwnerId={myOwnerId} />
 
-      <MatchupWriteUps narrative={matchup.narrative} preview={matchup.preview} week={matchup.week} elite />
+      <MatchupWriteUps narrative={matchup.narrative} preview={matchup.preview} week={matchup.week} game={matchupGame(matchup.playoff_game)} elite />
 
       <EliteCard className="px-3.5 pt-3.5 pb-1">
         <div className="mb-1 flex items-baseline justify-between gap-2">
@@ -70,6 +71,9 @@ function Jumbotron({ matchup, myOwnerId }: { matchup: WeekMatchupContextItem; my
   const homeMine = home.owner_id === myOwnerId;
   const awayMine = away.owner_id === myOwnerId;
   const odds = home.win_probability !== null && away.win_probability !== null;
+  // A playoff game spanning weeks (lib/playoffGame.ts): combined score big,
+  // the game's projection, and the chance to advance.
+  const g = matchupGame(matchup.playoff_game);
   return (
     <EliteCard tone="orange" className="relative flex flex-col gap-4 p-4 pt-5" style={{ background: "radial-gradient(80% 60% at 50% 0%, rgba(255,122,26,.12), transparent 70%), #07090c" }}>
       <i aria-hidden className="elite-bulbs pointer-events-none absolute inset-1.5 rounded-[18px] border-2 border-dotted" />
@@ -78,7 +82,7 @@ function Jumbotron({ matchup, myOwnerId }: { matchup: WeekMatchupContextItem; my
           {matchup.headline && <HeadlineBadge headline={matchup.headline} />}
           {matchup.is_game_of_the_week && <GameOfWeekBadge />}
           {matchup.is_rivalry && matchup.rivalry && <RivalryBadge rivalry={matchup.rivalry} />}
-          {matchup.is_playoff && <PlayoffBadge />}
+          {matchup.is_playoff && <PlayoffBadge label={g ? roundLabel(g) : null} />}
         </div>
       )}
       <div className="relative grid grid-cols-[1fr_auto_1fr] items-start gap-1.5">
@@ -89,8 +93,8 @@ function Jumbotron({ matchup, myOwnerId }: { matchup: WeekMatchupContextItem; my
         <TeamBlock side={away} week={matchup.week} ring={awayMine ? ELITE.orange : ELITE.grey} />
       </div>
       <div className="relative grid grid-cols-2 gap-2.5 text-center">
-        <ScoreTile side={home} opponent={away} mine={homeMine} />
-        <ScoreTile side={away} opponent={home} mine={awayMine} />
+        <ScoreTile side={home} opponent={away} mine={homeMine} game={g ? { total: g.home_total, other: g.away_total, projected: g.home_projected_total, leg: g.leg ?? 1 } : null} />
+        <ScoreTile side={away} opponent={home} mine={awayMine} game={g ? { total: g.away_total, other: g.home_total, projected: g.away_projected_total, leg: g.leg ?? 1 } : null} />
       </div>
       {odds && (
         <div className="relative">
@@ -99,7 +103,7 @@ function Jumbotron({ matchup, myOwnerId }: { matchup: WeekMatchupContextItem; my
             right={away.win_probability!}
             leftColor={homeMine || !awayMine ? ELITE.orange : ELITE.green}
             rightColor={awayMine ? ELITE.orange : ELITE.green}
-            leftLabel={`${Math.round(home.win_probability!)}% TO WIN`}
+            leftLabel={`${Math.round(home.win_probability!)}% ${g ? "TO ADVANCE" : "TO WIN"}`}
             rightLabel={`${Math.round(away.win_probability!)}%`}
           />
         </div>
@@ -144,8 +148,20 @@ function TeamBlock({ side, week, ring }: { side: MatchupContextSide; week: numbe
   );
 }
 
-function ScoreTile({ side, opponent, mine }: { side: MatchupContextSide; opponent: MatchupContextSide; mine: boolean }) {
-  const leading = side.score !== null && opponent.score !== null && side.score > opponent.score;
+// game: a playoff game spanning weeks — its combined score and projection,
+// with this week's score underneath once it's week two.
+function ScoreTile({
+  side,
+  opponent,
+  mine,
+  game,
+}: {
+  side: MatchupContextSide;
+  opponent: MatchupContextSide;
+  mine: boolean;
+  game?: { total: number; other: number; projected: number; leg: number } | null;
+}) {
+  const leading = game ? game.total > game.other : side.score !== null && opponent.score !== null && side.score > opponent.score;
   return (
     <div
       className="rounded-2xl bg-[#0f141b] px-1 py-2.5"
@@ -161,12 +177,19 @@ function ScoreTile({ side, opponent, mine }: { side: MatchupContextSide; opponen
               : undefined
         }
       >
-        {side.score !== null ? side.score.toFixed(1) : "0.0"}
+        {game ? game.total.toFixed(1) : side.score !== null ? side.score.toFixed(1) : "0.0"}
       </div>
-      {side.projected_total !== null && (
-        <div className="text-xs" style={{ color: ELITE.soft }}>
-          Proj <LiveProjectionValue live={side.projected_total} pregame={side.pregame_projected_total} />
+      {game ? (
+        <div className="text-xs tabular-nums" style={{ color: ELITE.soft }}>
+          Proj {game.projected.toFixed(1)}
+          {game.leg > 1 && <div>This week {(side.score ?? 0).toFixed(1)}</div>}
         </div>
+      ) : (
+        side.projected_total !== null && (
+          <div className="text-xs" style={{ color: ELITE.soft }}>
+            Proj <LiveProjectionValue live={side.projected_total} pregame={side.pregame_projected_total} />
+          </div>
+        )
       )}
     </div>
   );

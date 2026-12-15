@@ -10,6 +10,7 @@ import { Text } from '@/components/Text';
 import { Fonts } from '@/constants/theme';
 import { haptics } from '@/lib/haptics';
 import { isStarter } from '@/lib/livingHome';
+import { gameView } from '@/lib/playoffGame';
 import { useOwnerPhotos } from '@/lib/queries';
 import type { MatchupContextSide, YourWeek } from '@/lib/types';
 
@@ -35,13 +36,24 @@ export function ObYourWeek(props: {
   const photos = useOwnerPhotos();
   const m = myWeek.matchup!;
   const live = m.started && props.isGameDay && !props.final;
-  const mine = m.my_score ?? 0;
-  const theirs = m.opponent_score ?? 0;
-  const result = !props.final ? null : mine === theirs ? 'T' : mine > theirs ? 'W' : 'L';
+  // A playoff game spanning weeks: the combined score, the game's
+  // projection and chance (lib/playoffGame.ts). A finished week that
+  // isn't the game's last is halftime, not a W or L.
+  const g = gameView(m);
+  const mine = g.myScore ?? 0;
+  const theirs = g.oppScore ?? 0;
+  const halftime = !!props.final && g.halftime;
+  const result = !props.final || halftime ? null : mine === theirs ? 'T' : mine > theirs ? 'W' : 'L';
   const open = () => router.push({ pathname: '/matchup/[id]', params: { id: String(m.matchup_id) } });
-  const label = `${myWeek.team_name} ${mine.toFixed(1)}, ${m.opponent_team_name} ${theirs.toFixed(1)}.${m.win_probability !== null && !result ? ` ${Math.round(m.win_probability)}% chance to win.` : ''}`;
+  const label = `${myWeek.team_name} ${mine.toFixed(1)}, ${m.opponent_team_name} ${theirs.toFixed(1)}.${m.win_probability !== null && !result ? ` ${Math.round(m.win_probability)}% chance to ${g.game ? 'advance' : 'win'}.` : ''}`;
 
-  const kicker = live ? `Live · ${m.my_yet_to_play + m.my_in_play} of yours to play` : result ? `Week ${myWeek.week ?? ''} · Final` : `${m.is_playoff ? 'Playoffs · ' : ''}Week ${myWeek.week ?? ''}`;
+  const kicker = live
+    ? `${g.game ? `${g.game.label} · ` : ''}Live · ${m.my_yet_to_play + m.my_in_play} of yours to play`
+    : result
+      ? `${g.game ? g.game.label : `Week ${myWeek.week ?? ''}`} · Final`
+      : halftime
+        ? `${g.roundLabel} · Halftime`
+        : (g.roundLabel ?? `${m.is_playoff ? 'Playoffs · ' : ''}Week ${myWeek.week ?? ''}`);
   const facts = result && me ? finalFacts(me) : null;
   const tds = !result && me ? me.touchdowns.filter((t) => t.touchdowns > 0) : [];
 
@@ -88,27 +100,28 @@ export function ObYourWeek(props: {
           />
         </View>
         <View style={styles.scores}>
-          <Score value={m.my_score} lit={result !== 'L'} />
-          <Score value={m.opponent_score} dim right />
+          <Score value={g.myScore} lit={result !== 'L'} />
+          <Score value={g.oppScore} dim right />
         </View>
 
         {/* Final: no bar. The points split drawn here read as a win chance
             ("a little over 50%" on a game already won, 2026-11-23). */}
+        {g.weekLine && <Text style={styles.weekLine}>{g.weekLine}</Text>}
         {result ? null : (
           <>
             <View style={styles.proj}>
               <Text style={styles.projText}>
-                proj <Text style={styles.projNum}>{m.my_projected_total.toFixed(1)}</Text>
+                proj <Text style={styles.projNum}>{g.myProjected.toFixed(1)}</Text>
               </Text>
               <Text style={styles.projText}>
-                proj <Text style={styles.projNum}>{m.opponent_projected_total.toFixed(1)}</Text>
+                proj <Text style={styles.projNum}>{g.oppProjected.toFixed(1)}</Text>
               </Text>
             </View>
             {m.win_probability !== null && (
               <View style={styles.win}>
                 <ObWinBar percent={m.win_probability} />
                 <View style={styles.winLabels}>
-                  <Text style={[styles.winText, { color: OB.lamp }]}>{Math.round(m.win_probability)}% to win</Text>
+                  <Text style={[styles.winText, { color: OB.lamp }]}>{Math.round(m.win_probability)}% to {g.game ? 'advance' : 'win'}</Text>
                   <Text style={styles.winText}>{Math.round(100 - m.win_probability)}%</Text>
                 </View>
               </View>
@@ -296,6 +309,7 @@ const styles = StyleSheet.create({
   gainRight: { left: 4 },
   proj: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   projText: { color: OB.mute, fontFamily: Fonts.mono, fontSize: 11 },
+  weekLine: { color: OB.mute, fontFamily: Fonts.mono, fontSize: 11, textAlign: 'center' },
   projNum: { color: OB.ink },
   win: { gap: 8 },
   winLabels: { flexDirection: 'row', justifyContent: 'space-between' },

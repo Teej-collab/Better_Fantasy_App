@@ -7,6 +7,7 @@ import { Text } from '@/components/Text';
 import { Radius, Spacing } from '@/constants/theme';
 import { trackTap } from '@/lib/analytics';
 import { haptics } from '@/lib/haptics';
+import type { MatchupPlayoffGame } from '@/lib/types';
 
 // A matchup's write-ups (2026-10-22), right under the score card:
 // `narrative` is the current one (the preview before kickoff, the recap
@@ -15,7 +16,18 @@ import { haptics } from '@/lib/haptics';
 // recap?" that opens in place, and opening one is counted (Admin > Taps).
 // Elite pass (2026-10-31): a script title, like the booth's.
 
-export function MatchupWriteUps({ narrative, preview, week }: { narrative: string | null; preview: string | null; week: number }) {
+export function MatchupWriteUps({
+  narrative,
+  preview,
+  week,
+  game,
+}: {
+  narrative: string | null;
+  preview: string | null;
+  week: number;
+  // A playoff game spanning weeks: week one's recap is a halftime report.
+  game?: MatchupPlayoffGame | null;
+}) {
   const previewIsCurrent = !!narrative && narrative === preview;
   const pregame = preview ?? (previewIsCurrent ? narrative : null);
   const recap = narrative && !previewIsCurrent ? narrative : null;
@@ -29,7 +41,14 @@ export function MatchupWriteUps({ narrative, preview, week }: { narrative: strin
           target="matchup.pregame_open"
         />
       ) : null}
-      {recap ? <WriteUpCard title={`The Week ${week} Recap`} sub="How it went down" text={recap} target="matchup.recap_open" /> : null}
+      {recap ? (
+        <WriteUpCard
+          title={`The Week ${week} Recap`}
+          sub={game ? (game.leg ?? 1) < game.legs ? `${game.label} · halftime report` : `${game.label} · the final word` : 'How it went down'}
+          text={recap}
+          target="matchup.recap_open"
+        />
+      ) : null}
     </>
   );
 }

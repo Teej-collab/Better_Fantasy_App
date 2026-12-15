@@ -124,8 +124,26 @@ export function GameWindowsCard({ me, them, now }: { me: MatchupContextSide; the
 }
 
 // The Monday math: how much your remaining players need to outscore theirs.
-export function WhatYouNeedCard({ me, them, winProbability }: { me: MatchupContextSide; them: MatchupContextSide; winProbability: number | null }) {
-  const margin = (me.score ?? 0) - (them.score ?? 0);
+// carry: your lead from earlier weeks of a playoff game that spans
+// weeks (lib/playoffGame.ts), so the margin is the game's. halftime: the
+// game has another week after this one, so this is the lead you take into it.
+export function WhatYouNeedCard({
+  me,
+  them,
+  winProbability,
+  carry = 0,
+  halftime = false,
+  advance = false,
+}: {
+  me: MatchupContextSide;
+  them: MatchupContextSide;
+  winProbability: number | null;
+  carry?: number;
+  halftime?: boolean;
+  // A playoff game: the chance is to advance, not to win the week.
+  advance?: boolean;
+}) {
+  const margin = (me.score ?? 0) - (them.score ?? 0) + carry;
   const mine = stillToPlay(me);
   const theirs = stillToPlay(them);
   const myLeft = mine.reduce((s, p) => s + left(p), 0);
@@ -146,7 +164,7 @@ export function WhatYouNeedCard({ me, them, winProbability }: { me: MatchupConte
           <Text style={styles.body}>
             {need <= 0
               ? `You're ahead even if everyone hits projection — they need ${(margin + myLeft - theirLeft).toFixed(1)} more than projected to catch you.`
-              : `to beat ${theirs.length === 0 ? 'their final' : "their players' projection"} (projected to add ${myLeft.toFixed(1)})`}
+              : `to ${halftime ? 'lead going into next week' : 'beat'} ${theirs.length === 0 ? 'their final' : "their players' projection"} (projected to add ${myLeft.toFixed(1)})`}
           </Text>
         </>
       )}
@@ -167,7 +185,7 @@ export function WhatYouNeedCard({ me, them, winProbability }: { me: MatchupConte
           right={<Text style={[styles.right, { color: isMine ? UP : DOWN }]}>proj +{left(p).toFixed(1)}</Text>}
         />
       ))}
-      {winProbability != null && <Chip color={color}>{Math.round(winProbability)}% to win</Chip>}
+      {winProbability != null && <Chip color={color}>{Math.round(winProbability)}% to {advance ? 'advance' : 'win'}</Chip>}
     </Panel>
   );
 }

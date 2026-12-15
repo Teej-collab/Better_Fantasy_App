@@ -83,15 +83,22 @@ def props_for(week: dict | None) -> dict | None:
         state = "final"
     else:
         state = "between"
+    # A playoff game that spans weeks (app/domain/playoff_game.py) shows
+    # the combined score big and the game's projection — the user's call,
+    # 2026-12-15 — with this week's score on the side.
+    pg = m.get("playoff_game") if (m.get("playoff_game") or {}).get("legs", 1) > 1 else None
     return {
         "state": state,
         "week": week.get("week"),
+        "round": f"{pg['label']} · Wk {pg['leg']} of {pg['legs']}" if pg and pg.get("leg") else None,
         "myName": week["team_name"],
         "oppName": m["opponent_team_name"] or "Opponent",
-        "myScore": round(m["my_score"] or 0, 1),
-        "oppScore": round(m["opponent_score"] or 0, 1),
-        "myProjected": round(m["my_projected_total"] or 0, 1),
-        "oppProjected": round(m["opponent_projected_total"] or 0, 1),
+        "myScore": round((pg["my_total"] if pg else m["my_score"]) or 0, 1),
+        "oppScore": round((pg["opponent_total"] if pg else m["opponent_score"]) or 0, 1),
+        "myWeekScore": round(m["my_score"] or 0, 1) if pg and pg.get("leg", 1) > 1 else None,
+        "oppWeekScore": round(m["opponent_score"] or 0, 1) if pg and pg.get("leg", 1) > 1 else None,
+        "myProjected": round((pg["my_projected_total"] if pg else m["my_projected_total"]) or 0, 1),
+        "oppProjected": round((pg["opponent_projected_total"] if pg else m["opponent_projected_total"]) or 0, 1),
         "myLeft": my_left,
         "oppLeft": opp_left,
         "winProbability": round(m["win_probability"]) if m["win_probability"] is not None else None,
@@ -136,8 +143,13 @@ def _comparable(props: dict) -> str:
 
 
 def _alert_for_start(props: dict) -> dict:
+    title = f"Week {props['week']} is live" if props.get("week") else "Your matchup is live"
+    if props.get("round"):
+        title = f"{props['round']} is live"
+    if props.get("leagueName"):
+        title = f"{props['leagueName']} · {title}"
     return {
-        "title": f"Week {props['week']} is live" if props.get("week") else "Your matchup is live",
+        "title": title,
         "body": f"{props['myName']} vs {props['oppName']}",
     }
 
@@ -167,6 +179,16 @@ async def run_tick(pool) -> dict:
 
     season = int(_require("ACTIVE_SEASON"))
     weeks: dict[tuple[int, int], dict | None] = {}
+    league_names: dict[int, str] = {}
+
+    async def named(props: dict | None, league_id: int) -> dict | None:
+        # One Live Activity per league (2026-12-15): each says which.
+        if props is None:
+            return None
+        if league_id not in league_names:
+            async with pool.acquire() as conn:
+                league_names[league_id] = await conn.fetchval("SELECT name FROM leagues WHERE id = $1", league_id) or ""
+        return {**props, "leagueName": league_names[league_id] or None}
 
     async def week_for(owner_id: int, league_id: int):
         key = (owner_id, league_id)
@@ -181,7 +203,7 @@ async def run_tick(pool) -> dict:
 
     now = datetime.now(timezone.utc)
     for row in activities:
-        props = props_for(await week_for(row["owner_id"], row["league_id"]))
+        props = await named(props_for(await week_for(row["owner_id"], row["league_id"])), row["league_id"])
         alert = None
         if props is not None:
             props, alert = _with_device_and_moment(props, row, row["owner_id"], row["league_id"])
@@ -228,25 +250,35 @@ async def run_tick(pool) -> dict:
 
     if starts and await games_live():
         for row in starts:
-            props = props_for(await week_for(row["owner_id"], row["league_id"]))
-            if not props or props["state"] != "live":
-                continue
-            props, _ = _with_device_and_moment(props, row, row["owner_id"], row["league_id"])
+            # Every league you're in gets its own Live Activity (2026-12-15),
+            # one remote start at a time: the phone can't say which start a
+            # new activity came from, so a second league waits until the
+            # first one has registered (queries.resolve_activity_league).
             async with pool.acquire() as conn:
-                if await queries.has_active_activity(conn, row["owner_id"], props["matchupId"]):
+                league_ids = await queries.owner_league_ids(conn, row["owner_id"], season) or [row["league_id"]]
+            for league_id in league_ids:
+                props = await named(props_for(await week_for(row["owner_id"], league_id)), league_id)
+                if not props or props["state"] != "live":
                     continue
-                if not await queries.claim_remote_start(conn, row["owner_id"], props["matchupId"]):
-                    continue
-            aps = {
-                "timestamp": int(time.time()),
-                "event": "start",
-                "attributes-type": "LiveActivityAttributes",
-                "attributes": {},
-                "content-state": _content_state(props),
-                "alert": _alert_for_start(props),
-            }
-            if await _send(pool, row, aps, priority=10):
-                counts["started"] += 1
+                props, _ = _with_device_and_moment(props, row, row["owner_id"], league_id)
+                async with pool.acquire() as conn:
+                    if await queries.has_active_activity(conn, row["owner_id"], props["matchupId"]):
+                        continue
+                    if await queries.remote_start_pending(conn, row["owner_id"]):
+                        break
+                    if not await queries.claim_remote_start(conn, row["owner_id"], props["matchupId"]):
+                        continue
+                aps = {
+                    "timestamp": int(time.time()),
+                    "event": "start",
+                    "attributes-type": "LiveActivityAttributes",
+                    "attributes": {},
+                    "content-state": _content_state(props),
+                    "alert": _alert_for_start(props),
+                }
+                if await _send(pool, row, aps, priority=10):
+                    counts["started"] += 1
+                break  # one remote start per device per tick
 
     if await games_live() and time.time() - _last_widget_refresh >= WIDGET_REFRESH_SECONDS:
         _last_widget_refresh = time.time()

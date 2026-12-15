@@ -67,9 +67,23 @@ async def snapshot_week(conn, season: int, week: int) -> dict:
         """,
         season, week,
     )
+    # Lead changes in a playoff game that spans weeks are on the combined
+    # score (app/domain/playoff_game.py): earlier weeks' points are added
+    # in, so a week-two lead change is a real one.
     matchup_rows = await conn.fetch(
-        "SELECT id, league_id, home_team_id, away_team_id, home_score, away_score "
-        "FROM matchups WHERE season = $1 AND week = $2",
+        """
+        SELECT m.id, m.league_id, m.home_team_id, m.away_team_id,
+               m.home_score + COALESCE(p.home, 0) AS home_score, m.away_score + COALESCE(p.away, 0) AS away_score
+        FROM matchups m
+        LEFT JOIN LATERAL (
+            SELECT SUM(CASE WHEN x.home_team_id = m.home_team_id THEN x.home_score ELSE x.away_score END) AS home,
+                   SUM(CASE WHEN x.home_team_id = m.home_team_id THEN x.away_score ELSE x.home_score END) AS away
+            FROM matchups x
+            WHERE m.playoff_bracket_matchup_id IS NOT NULL
+              AND x.playoff_bracket_matchup_id = m.playoff_bracket_matchup_id AND x.week < m.week
+        ) p ON TRUE
+        WHERE m.season = $1 AND m.week = $2
+        """,
         season, week,
     )
     td_kinds: dict[str, dict[str, float]] = {}

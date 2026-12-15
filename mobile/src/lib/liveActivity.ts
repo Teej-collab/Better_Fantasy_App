@@ -4,8 +4,9 @@ import { Platform } from 'react-native';
 import { api } from '@/lib/api';
 import { canUseWidgets } from '@/lib/homeWidget';
 import { deviceId } from '@/lib/pushRegistration';
-import { initialsFor, syncTeamLogos, widgetAssetDir } from '@/lib/widgetAssets';
+import { gameView } from '@/lib/playoffGame';
 import type { YourWeek } from '@/lib/types';
+import { initialsFor, syncTeamLogos, widgetAssetDir } from '@/lib/widgetAssets';
 import type { MatchupActivityProps } from '@/widgets/MatchupActivity';
 
 // Your matchup on the Lock Screen and in the Dynamic Island (2026-10).
@@ -18,6 +19,9 @@ import type { MatchupActivityProps } from '@/widgets/MatchupActivity';
 //   rest of the time (backend/app/domain/live_activity.py) using the
 //   token each Live Activity hands us, which we register here.
 // - Ends when the matchup is final (the result stays up for a while).
+// - One per league with a game on (2026-12-15, a league member's ask:
+//   "look at other leagues"). iOS stacks them on the Lock Screen; a Live
+//   Activity can't be swiped through like pages.
 // - Settings → Notifications → "Live score on Lock Screen" turns it off.
 
 export const canUseLiveActivities = canUseWidgets && Platform.OS === 'ios';
@@ -55,7 +59,7 @@ function widgets(): typeof import('expo-widgets') | null {
   }
 }
 
-export function activityPropsFor(week: YourWeek | null): MatchupActivityProps | null {
+export function activityPropsFor(week: YourWeek | null, leagueName: string | null = null): MatchupActivityProps | null {
   const m = week?.matchup ?? null;
   if (!week || !m) return null;
   const myLeft = m.my_yet_to_play + m.my_in_play;
@@ -68,15 +72,23 @@ export function activityPropsFor(week: YourWeek | null): MatchupActivityProps | 
         ? 'final'
         : 'between';
   const round = (n: number | null) => Math.round((n ?? 0) * 10) / 10;
+  // A playoff game spanning weeks: the combined score big, the game's
+  // projection, and the round (lib/playoffGame.ts). Mirrors the backend's
+  // props_for in app/domain/live_activity.py.
+  const g = gameView(m);
   return {
     state,
     week: week.week,
+    round: g.game ? `${g.game.label} · Wk ${g.game.leg} of ${g.game.legs}` : null,
+    leagueName,
     myName: week.team_name,
     oppName: m.opponent_team_name || 'Opponent',
-    myScore: round(m.my_score),
-    oppScore: round(m.opponent_score),
-    myProjected: round(m.my_projected_total),
-    oppProjected: round(m.opponent_projected_total),
+    myScore: round(g.myScore),
+    oppScore: round(g.oppScore),
+    myWeekScore: g.weekLine ? round(m.my_score) : null,
+    oppWeekScore: g.weekLine ? round(m.opponent_score) : null,
+    myProjected: round(g.myProjected),
+    oppProjected: round(g.oppProjected),
     myLeft,
     oppLeft,
     winProbability: m.win_probability !== null ? Math.round(m.win_probability) : null,
@@ -97,88 +109,169 @@ export function activityPropsFor(week: YourWeek | null): MatchupActivityProps | 
 
 // Activity ids whose push token we've already handed the backend.
 const registered = new Set<string>();
-// The matchup each running activity follows (props are kept on the activity, not readable back).
-const matchupOf = new Map<string, number>();
-let lastSignature: string | null = null;
+// What each running activity follows (props are kept on the activity, not
+// readable back), kept across launches: activity id → league and matchup.
+type Followed = { leagueId: number | null; matchupId: number };
+const MAP_KEY = 'wl:live-activity-map';
+let followed: Record<string, Followed> | null = null;
+// The last props each activity was given, to skip unchanged updates.
+const lastSignature = new Map<string, string>();
 
-async function registerActivity(activity: Activity, matchupId?: number) {
+async function followedMap(): Promise<Record<string, Followed>> {
+  if (followed) return followed;
+  try {
+    followed = JSON.parse((await AsyncStorage.getItem(MAP_KEY)) ?? '{}') as Record<string, Followed>;
+  } catch {
+    followed = {};
+  }
+  return followed;
+}
+
+async function saveFollowed(): Promise<void> {
+  await AsyncStorage.setItem(MAP_KEY, JSON.stringify(followed ?? {})).catch(() => {});
+}
+
+async function registerActivity(activity: Activity, follows?: Followed) {
   const id = activity.getId();
-  if (matchupId !== undefined) matchupOf.set(id, matchupId);
+  const map = await followedMap();
+  if (follows) {
+    map[id] = follows;
+    await saveFollowed();
+  }
   const send = async (token: string | null) => {
     const device = await deviceId();
     if (!token || !device) return;
-    await api.registerLiveActivityToken({
+    const known = map[id];
+    const res = await api.registerLiveActivityToken({
       kind: 'activity',
       token,
       device_id: device,
       activity_id: id,
-      matchup_id: matchupOf.get(id),
+      matchup_id: known?.matchupId,
+      league_id: known?.leagueId ?? undefined,
       asset_dir: widgetAssetDir() ?? undefined,
     });
     registered.add(id);
+    // A remotely started activity: the backend says which game it is.
+    if (!known && res?.matchup_id != null) {
+      map[id] = { leagueId: res.league_id ?? null, matchupId: res.matchup_id };
+      await saveFollowed();
+    }
   };
   activity.addPushTokenListener((e) => void send(e.pushToken).catch(() => {}));
   if (!registered.has(id)) await send(await activity.getPushToken()).catch(() => {});
 }
 
+type LeagueWeek = { leagueId: number | null; leagueName: string | null; week: YourWeek };
+
+// Every league's week, or just the active league's when /me/weeks isn't
+// there (an older backend) or fails.
+async function leagueWeeks(week: YourWeek | null): Promise<LeagueWeek[]> {
+  try {
+    const res = await api.myWeeks();
+    return res.leagues.map((l) => ({ leagueId: l.league_id, leagueName: l.league_name, week: l.week }));
+  } catch {
+    return week ? [{ leagueId: null, leagueName: null, week }] : [];
+  }
+}
+
+let syncing = false;
+
 /**
- * Called whenever /me/week loads. Starts, updates or ends the Live
- * Activity to match. Safe to call often: an unchanged matchup is skipped.
+ * Called whenever /me/week loads. Starts, updates or ends a Live Activity
+ * for each of your leagues to match. Safe to call often: unchanged
+ * matchups are skipped.
  */
 export async function syncLiveActivity(week: YourWeek | null): Promise<void> {
   const f = factory();
-  if (!f) return;
-  const props = activityPropsFor(week);
-  const running = f.getInstances();
+  if (!f || syncing) return;
+  syncing = true;
+  try {
+    await sync(f, week);
+  } finally {
+    syncing = false;
+  }
+}
+
+async function sync(f: Factory, week: YourWeek | null): Promise<void> {
   if (!(await liveActivityEnabled())) {
-    if (running.length) await endAll();
+    if (f.getInstances().length) await endAll();
     return;
   }
+  const map = await followedMap();
+  const wanted = new Map<number, { lw: LeagueWeek; props: MatchupActivityProps }>();
+  for (const lw of await leagueWeeks(week)) {
+    const props = activityPropsFor(lw.week, lw.leagueName);
+    if (props) wanted.set(props.matchupId, { lw, props });
+  }
 
-  // Anything running for a different matchup (last week's, another league's) ends now.
-  for (const a of running) {
-    const followed = matchupOf.get(a.getId());
-    if (props === null || (followed !== undefined && followed !== props.matchupId)) {
+  // Started remotely by the backend, or after a relaunch: make sure the
+  // backend has its token (and tells us what it follows).
+  for (const a of f.getInstances()) {
+    if (!registered.has(a.getId())) await registerActivity(a).catch(() => {});
+  }
+
+  const running = new Map<number, Activity>();
+  let unknown = 0;
+  for (const a of f.getInstances()) {
+    const follows = map[a.getId()];
+    if (!follows) {
+      unknown += 1;
+      continue;
+    }
+    const want = wanted.get(follows.matchupId);
+    // Last week's game, or a league you've left: it ends now.
+    if (!want) {
       await a.end('immediate').catch(() => {});
       void api.endLiveActivity({ activity_id: a.getId() }).catch(() => {});
+      delete map[a.getId()];
+      continue;
     }
+    if (running.has(follows.matchupId)) {
+      // Two for one game: keep one.
+      await a.end('immediate').catch(() => {});
+      void api.endLiveActivity({ activity_id: a.getId() }).catch(() => {});
+      delete map[a.getId()];
+      continue;
+    }
+    running.set(follows.matchupId, a);
   }
-  if (!props) return;
-  const current = f.getInstances();
+  await saveFollowed();
 
-  if (props.state === 'final') {
-    for (const a of current) await a.end('default', props).catch(() => {});
-    return;
-  }
-
-  const { updatedAt: _ignored, ...rest } = props;
-  const signature = JSON.stringify(rest);
-  if (current.length === 0) {
-    // Only start once games are underway — not hours ahead.
-    if (props.state !== 'live') return;
+  for (const [matchupId, { lw, props }] of wanted) {
+    const a = running.get(matchupId);
+    if (a) {
+      if (props.state === 'final') {
+        await a.end('default', props).catch(() => {});
+        delete map[a.getId()];
+        await saveFollowed();
+        continue;
+      }
+      const { updatedAt: _ignored, ...rest } = props;
+      const signature = JSON.stringify(rest);
+      if (lastSignature.get(a.getId()) === signature) continue;
+      lastSignature.set(a.getId(), signature);
+      await a.update(props).catch(() => {});
+      continue;
+    }
+    // Only start once games are underway — not hours ahead. An activity we
+    // can't place yet may be this one, started remotely: wait for it
+    // rather than show the game twice.
+    if (props.state !== 'live' || unknown > 0) continue;
     // Logos onto the phone first, so they're there from the first frame.
     await syncTeamLogos([
-      { teamId: week?.team_id, url: week?.matchup?.my_logo_url },
-      { teamId: week?.matchup?.opponent_team_id, url: week?.matchup?.opponent_logo_url },
+      { teamId: lw.week.team_id, url: lw.week.matchup?.my_logo_url },
+      { teamId: lw.week.matchup?.opponent_team_id, url: lw.week.matchup?.opponent_logo_url },
     ]).catch(() => {});
     try {
       const activity = f.start(props, `weekendleague://matchup/${props.matchupId}`);
-      lastSignature = signature;
-      await registerActivity(activity, props.matchupId);
+      const { updatedAt: _ignored, ...rest } = props;
+      lastSignature.set(activity.getId(), JSON.stringify(rest));
+      await registerActivity(activity, { leagueId: lw.leagueId, matchupId });
     } catch {
       // Live Activities turned off for the app in iPhone Settings, or iOS refused.
     }
-    return;
   }
-
-  // Started remotely by the backend, or after a relaunch: make sure the backend has its token.
-  for (const a of current) {
-    if (!matchupOf.has(a.getId())) matchupOf.set(a.getId(), props.matchupId);
-    if (!registered.has(a.getId())) await registerActivity(a, props.matchupId);
-  }
-  if (signature === lastSignature) return;
-  lastSignature = signature;
-  for (const a of current) await a.update(props).catch(() => {});
 }
 
 /** Hands the backend this device's push-to-start token, once it's available. */
@@ -201,8 +294,9 @@ export async function endAll(): Promise<void> {
   const f = factory();
   for (const a of f?.getInstances() ?? []) await a.end('immediate').catch(() => {});
   registered.clear();
-  matchupOf.clear();
-  lastSignature = null;
+  followed = {};
+  await saveFollowed();
+  lastSignature.clear();
   const device = await deviceId();
   if (device) await api.endLiveActivity({ device_id: device }).catch(() => {});
 }

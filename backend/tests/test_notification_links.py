@@ -58,6 +58,8 @@ _SAMPLES = {
     "lounge_invite": lambda f: f("A", "Room", "abc-123"),
     "lounge_mention": lambda f: f("A", "hi", 4, "Room"),
     "matchup_final": lambda f: f("won", "Them", 100.0, 90.0, "6-3", 12),
+    "playoff_halftime": lambda f: f("Semifinal", 1, 2, "Them", 89.7, 101.7, 12),
+    "playoff_game_final": lambda f: f("win", "Semifinal", "Them", 210.0, 200.0, 12),
     "player_news": lambda f: f("P", "Full practice.", "t", "4034"),
     "pregame_starter_out": lambda f: f("P", "Out", "1:00 PM", 12, "t"),
     "punishment_wheel_result": lambda f: f(2026, "Wear the jersey"),

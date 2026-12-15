@@ -9,6 +9,7 @@ import { haptics } from '@/lib/haptics';
 import { fmt, isStarter } from '@/lib/livingHome';
 import { queryClient, useLineupChange } from '@/lib/queries';
 import type { MatchupContextSide, NflGame, RosterEntry, RosterPlayer, YourWeekMatchup } from '@/lib/types';
+import { gameView } from '@/lib/playoffGame';
 
 const WARN = '#ff8a3d';
 const HEADS_UP = '#f5b942';
@@ -265,14 +266,16 @@ export function OpponentIntelCard({ them, title, players }: { them: MatchupConte
 
 // After Thursday: where you stand going into Sunday.
 export function HeadStartCard({ matchup }: { matchup: YourWeekMatchup }) {
-  const margin = (matchup.my_score ?? 0) - (matchup.opponent_score ?? 0);
+  // A playoff game spanning weeks counts the earlier weeks too.
+  const g = gameView(matchup);
+  const margin = (g.myScore ?? 0) - (g.oppScore ?? 0);
   if ((matchup.my_score ?? 0) + (matchup.opponent_score ?? 0) === 0) return null;
   const up = margin >= 0;
   return (
     <Panel tint={up ? '#39ff14' : WARN}>
       <Kicker color={up ? '#39ff14' : WARN}>{up ? 'Head start' : 'Playing catch-up'}</Kicker>
       <Text style={styles.body}>
-        You&apos;re {up ? 'up' : 'down'} {Math.abs(margin).toFixed(1)} going into Sunday ({fmt(matchup.my_score)}–{fmt(matchup.opponent_score)}), with{' '}
+        You&apos;re {up ? 'up' : 'down'} {Math.abs(margin).toFixed(1)} going into Sunday ({fmt(g.myScore)}–{fmt(g.oppScore)}{g.game ? ' combined' : ''}), with{' '}
         {matchup.my_yet_to_play} left to their {matchup.opponent_yet_to_play}.
       </Text>
     </Panel>

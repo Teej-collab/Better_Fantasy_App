@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { BENCH_SLOT_LABEL, IR_SLOT_LABEL, TAXI_SLOT_LABEL } from '@/lib/rosterSlots';
 import type { MyTeam, NflGame, StandingsRow, WeeklyAwards, YourWeek } from '@/lib/types';
 import { initialsFor, syncTeamLogos, widgetAssetDir } from '@/lib/widgetAssets';
+import { gameView } from '@/lib/playoffGame';
 import type { LeagueWidgetProps } from '@/widgets/LeagueWidget';
 import type { MatchupWidgetProps, WidgetPlayer } from '@/widgets/MatchupWidget';
 
@@ -78,15 +79,18 @@ export function widgetPropsFor(
       : myLeft + oppLeft === 0
         ? 'final'
         : 'between';
+  // A playoff game spanning weeks: the combined score and the game's
+  // projection (lib/playoffGame.ts).
+  const g = gameView(m);
   return {
     state,
     week: week.week,
     myName: week.team_name,
     oppName: m.opponent_team_name,
-    myScore: m.my_score ?? 0,
-    oppScore: m.opponent_score ?? 0,
-    myProjected: m.my_projected_total,
-    oppProjected: m.opponent_projected_total,
+    myScore: g.myScore ?? 0,
+    oppScore: g.oppScore ?? 0,
+    myProjected: g.myProjected,
+    oppProjected: g.oppProjected,
     myLeft,
     oppLeft,
     winProbability: m.win_probability,

@@ -6,6 +6,7 @@ import { PlayoffBadge } from "@/components/PlayoffBadge";
 import { TeamRankBadge } from "@/components/TeamRankBadge";
 import { LiveProjectionValue } from "@/components/matchups/liveProjection";
 import { ANTON, ELITE, EliteCard, EliteWinBar } from "@/components/elite/Elite";
+import { matchupGame, roundLabel } from "@/lib/playoffGame";
 
 const STREAK_ICON: Record<string, string> = { hot: "\u{1F525}", cold: "\u{1F976}", neutral: "" };
 
@@ -52,6 +53,8 @@ export function WeekScoreboardList({ matchups, myOwnerId = null }: { matchups: W
         const homeMine = m.home.owner_id === myOwnerId;
         const awayMine = m.away.owner_id === myOwnerId;
         const odds = m.home.win_probability !== null && m.away.win_probability !== null;
+        // A playoff game spanning weeks: combined scores (lib/playoffGame.ts).
+        const g = matchupGame(m.playoff_game);
         return (
           <EliteCard key={m.matchup_id} tone={mine ? "orange" : "plain"} className="overflow-hidden py-1">
             {(mine || m.headline || m.is_game_of_the_week || m.is_rivalry || m.is_playoff) && (
@@ -64,11 +67,11 @@ export function WeekScoreboardList({ matchups, myOwnerId = null }: { matchups: W
                 {m.headline && <HeadlineBadge headline={m.headline} />}
                 {m.is_game_of_the_week && <GameOfWeekBadge />}
                 {m.is_rivalry && m.rivalry && <RivalryBadge rivalry={m.rivalry} />}
-                {m.is_playoff && <PlayoffBadge />}
+                {m.is_playoff && <PlayoffBadge label={g ? `${roundLabel(g)} · combined` : null} />}
               </div>
             )}
-            <ScoreboardRow matchupId={m.matchup_id} side={m.home} opponent={m.away} />
-            <ScoreboardRow matchupId={m.matchup_id} side={m.away} opponent={m.home} />
+            <ScoreboardRow matchupId={m.matchup_id} side={m.home} opponent={m.away} total={g ? [g.home_total, g.away_total, g.home_projected_total] : null} />
+            <ScoreboardRow matchupId={m.matchup_id} side={m.away} opponent={m.home} total={g ? [g.away_total, g.home_total, g.away_projected_total] : null} />
             {odds && (
               <div className="px-3.5 pb-2.5">
                 <EliteWinBar
@@ -76,8 +79,8 @@ export function WeekScoreboardList({ matchups, myOwnerId = null }: { matchups: W
                   right={m.away.win_probability!}
                   leftColor={homeMine ? ELITE.orange : ELITE.green}
                   rightColor={awayMine ? ELITE.orange : homeMine ? ELITE.green : ELITE.blue}
-                  leftLabel={`${Math.round(m.home.win_probability!)}%${homeMine ? " to win" : ""}`}
-                  rightLabel={`${Math.round(m.away.win_probability!)}%${awayMine ? " to win" : ""}`}
+                  leftLabel={`${Math.round(m.home.win_probability!)}%${homeMine ? (g ? " to advance" : " to win") : ""}`}
+                  rightLabel={`${Math.round(m.away.win_probability!)}%${awayMine ? (g ? " to advance" : " to win") : ""}`}
                 />
               </div>
             )}
@@ -92,15 +95,18 @@ function ScoreboardRow({
   matchupId,
   side,
   opponent,
+  total,
 }: {
   matchupId: number;
   side: MatchupContextSide;
   opponent: MatchupContextSide;
+  // [this side's combined score, the other's, this side's game projection]
+  total?: [number, number, number] | null;
 }) {
   // "Winning right now" — only a meaningful signal once both sides
   // have a real score to compare, same started/no-fake-50-50 gate
   // win_probability already uses elsewhere on this page's data.
-  const leading = side.score !== null && opponent.score !== null && side.score > opponent.score;
+  const leading = total ? total[0] > total[1] : side.score !== null && opponent.score !== null && side.score > opponent.score;
 
   return (
     <Link href={`/matchups/${matchupId}`} className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-white/[0.04]">
@@ -121,9 +127,13 @@ function ScoreboardRow({
           className={`${ANTON} text-[26px] tracking-wide tabular-nums`}
           style={leading ? { color: ELITE.green, textShadow: "0 0 10px rgba(57,255,20,.6)" } : undefined}
         >
-          {side.score !== null ? side.score.toFixed(1) : "—"}
+          {total ? total[0].toFixed(1) : side.score !== null ? side.score.toFixed(1) : "—"}
         </span>
-        {side.projected_total !== null && (
+        {total ? (
+          <span className="text-[11px] tabular-nums" style={{ color: ELITE.soft }}>
+            Proj {total[2].toFixed(1)}
+          </span>
+        ) : side.projected_total !== null && (
           <span className="text-[11px] tabular-nums" style={{ color: ELITE.soft }}>
             Proj <LiveProjectionValue live={side.projected_total} pregame={side.pregame_projected_total} />
           </span>

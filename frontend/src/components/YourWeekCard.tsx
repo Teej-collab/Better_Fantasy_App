@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { gameView } from "@/lib/playoffGame";
 import { seasonalEmblem } from "@/lib/seasonal";
 import type { YourWeek } from "@/lib/api";
 import { TeamRankBadge } from "@/components/TeamRankBadge";
@@ -35,10 +36,11 @@ export function YourWeekCard({
 }) {
   const m = myWeek.matchup!;
   const isLive = m.started && isGameDay;
+  // A playoff game spanning weeks: the combined score, the game's
+  // projection and chance to advance (lib/playoffGame.ts).
+  const g = gameView(m);
   const winning =
-    m.my_score !== null &&
-    m.opponent_score !== null &&
-    m.my_score >= m.opponent_score;
+    g.myScore !== null && g.oppScore !== null && g.myScore >= g.oppScore;
 
   return (
     <section
@@ -52,20 +54,26 @@ export function YourWeekCard({
           height={36}
           className="shrink-0"
         />
-        <span className="font-display min-w-0 flex-1 wrap-break-word text-lg font-bold tracking-wide uppercase">
-          {leagueName ?? "Your Week"}
-        </span>
-        {isLive && (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-bold text-red-400 uppercase">
-            <span className="live-dot" aria-hidden />
-            Live
+        {/* The pills sit under the name: beside them the name broke
+            mid-word on a phone ("WEEKEN / D LEA…", 2026-12-13). */}
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="font-display truncate text-lg font-bold tracking-wide uppercase">
+            {leagueName ?? "Your Week"}
           </span>
-        )}
-        {myWeek.week !== null && (
-          <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-white/70">
-            {m.is_playoff ? "Playoffs · " : ""}Week {myWeek.week}
-          </span>
-        )}
+          <div className="flex flex-wrap items-center gap-2">
+            {isLive && (
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-bold text-red-400 uppercase">
+                <span className="live-dot" aria-hidden />
+                Live
+              </span>
+            )}
+            {myWeek.week !== null && (
+              <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-white/70">
+                {g.roundLabel ?? `${m.is_playoff ? "Playoffs · " : ""}Week ${myWeek.week}`}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       <Link href={`/matchups/${m.matchup_id}`} className="flex flex-col gap-4">
@@ -76,19 +84,23 @@ export function YourWeekCard({
           <ScoreBlock
             name={m.my_owner_name ?? myWeek.team_name}
             logoUrl={m.my_logo_url}
-            score={m.my_score}
-            projected={m.my_projected_total}
+            score={g.myScore}
+            projected={g.myProjected}
             lead={winning}
           />
           <ScoreBlock
             name={m.opponent_owner_name ?? m.opponent_team_name}
             logoUrl={m.opponent_logo_url}
-            score={m.opponent_score}
-            projected={m.opponent_projected_total}
+            score={g.oppScore}
+            projected={g.oppProjected}
             lead={!winning}
             align="right"
           />
         </div>
+
+        {g.weekLine && (
+          <p className="text-center text-sm text-white/50 tabular-nums">{g.weekLine}</p>
+        )}
 
         {m.win_probability !== null && (
           <WinProbabilityBar

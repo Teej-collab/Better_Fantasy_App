@@ -514,6 +514,7 @@ export type WeekMatchupContextItem = {
   head_to_head: MatchupHeadToHead;
   home: MatchupContextSide;
   away: MatchupContextSide;
+  playoff_game?: MatchupPlayoffGame | null;
   // The LLM narrative engine hasn't been turned on yet (real API cost
   // per generation) — always null for now, see TODO.md.
   narrative: string | null;
@@ -1007,7 +1008,42 @@ export type YourWeekMatchup = {
   // projections + league scoring volatility) — ESPN's API doesn't
   // expose a win-probability field, confirmed directly against their
   // raw responses. Null until the matchup has real scores to work with.
+  // In a playoff game spanning weeks it's the game's chance to advance.
   win_probability: number | null;
+  week_win_probability?: number | null;
+  // A playoff game spanning weeks (backend app/domain/playoff_game.py).
+  playoff_game?: PlayoffGame | null;
+};
+
+// One playoff game across all of its weeks, from your side.
+export type PlayoffGame = {
+  label: string;
+  leg: number | null;
+  legs: number;
+  weeks: number[];
+  weeks_after: number;
+  my_prior: number;
+  opponent_prior: number;
+  my_total: number;
+  opponent_total: number;
+  my_projected_total: number;
+  opponent_projected_total: number;
+  win_probability: number;
+};
+
+// The same game on the matchup pages, from the home side.
+export type MatchupPlayoffGame = {
+  label: string;
+  leg: number | null;
+  legs: number;
+  weeks: number[];
+  weeks_after: number;
+  home_prior: number;
+  away_prior: number;
+  home_total: number;
+  away_total: number;
+  home_projected_total: number;
+  away_projected_total: number;
 };
 
 export type YourWeekDraft = {

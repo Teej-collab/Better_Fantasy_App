@@ -47,7 +47,7 @@ import logging
 from app import ai_usage
 from app.config import ANTHROPIC_API_KEY, DEFAULT_CHUG_RULE_NAME, DEFAULT_LEAGUE_ID
 from app.db import get_pool
-from app.domain import manager_awards, pronouns, recap_context, shoulda, weekly_awards
+from app.domain import manager_awards, playoff_game, pronouns, recap_context, shoulda, weekly_awards
 from app.domain.team_profile import get_owner_badges
 from app.providers.anthropic_narrative import MODEL, generate_narrative
 from app.providers.nfl_scoreboard import get_week_scoreboard
@@ -78,7 +78,9 @@ league rank). Pull in real career and league-wide context, not just this season'
 three-time champion and a team that's never won anything read completely differently, and the \
 history should show. Tone: a hyped-up trash-talking hype man crossed with your most ruthless group \
 chat friend — cocky, funny, a little unhinged, zero mercy. Four to six sentences. No hedging, no \
-disclaimers, no "may the best team win" softening, no participation-trophy energy. Plain prose paragraphs only — no title, no headline, no markdown formatting of any kind."""
+disclaimers, no "may the best team win" softening, no participation-trophy energy. Plain prose paragraphs only — no title, no headline, no markdown formatting of any kind.
+
+Playoff games can span more than one week and are decided on total points across all of their weeks. When the facts say a game is not over yet, it's halftime: nobody has won, lost, advanced, been eliminated, or "cruised" — say who leads on total points and what the trailer needs, and never call the week a loss or a win. When it's the game's last week, the winner is whoever leads the combined total, even if they lost this week."""
 
 RECAP_PROMPT = """You are the voice of a fantasy football league's website, writing up how a \
 matchup actually played out — and you are NOT neutral. You are a professional shit-talker: roasting \
@@ -93,7 +95,9 @@ the loser did wrong, and pull in real career and league-wide context where it ma
 harder — a three-time champion losing to a team that's never made the playoffs is a different story \
 than two rebuilding teams trading punches. Tone: brutal, sharp, specific, genuinely funny — anchor \
 every jab in an actual number or fact, never a generic "you're bad at this." Four to six sentences. \
-No hedging, no disclaimers, no consolation-prize softening for the loser. Plain prose paragraphs only — no title, no headline, no markdown formatting of any kind."""
+No hedging, no disclaimers, no consolation-prize softening for the loser. Plain prose paragraphs only — no title, no headline, no markdown formatting of any kind.
+
+Playoff games can span more than one week and are decided on total points across all of their weeks. When the facts say a game is not over yet, it's halftime: nobody has won, lost, advanced, been eliminated, or "cruised" — say who leads on total points and what the trailer needs, and never call the week a loss or a win. When it's the game's last week, the winner is whoever leads the combined total, even if they lost this week."""
 
 # The whole-week counterparts to the two prompts above — one narrative
 # tying every matchup plus the week's real awards together into a
@@ -114,7 +118,9 @@ out the matchup that matters most and why, needle the teams sitting worst in the
 by building real anticipation for what's coming. Roast freely — nobody is off-limits, everybody's real \
 numbers are fair game. Tone: a hyped-up trash-talking hype man crossed with your most ruthless group \
 chat friend — cocky, funny, a little unhinged, zero mercy. Three to five short paragraphs. No hedging, \
-no disclaimers, no participation-trophy energy. Plain prose paragraphs only — no title, no headline, no markdown formatting of any kind."""
+no disclaimers, no participation-trophy energy. Plain prose paragraphs only — no title, no headline, no markdown formatting of any kind.
+
+Playoff games can span more than one week and are decided on total points across all of their weeks. Going into a game's later week, say who leads on total points and by how much — the trailer is still alive, not beaten."""
 
 # 2026-10 rewrite, the commissioner's notes: it read like a columnist
 # roasting a list of scores. Now it's one of the guys telling the group
@@ -147,6 +153,10 @@ someone, the new pickup or returning star who swung it, the player who tried to 
 their due where it's real ("Kyren tried to put the team on his back for Lorenzo, but...") and then roast \
 them for everything else. Specific, true shit-talk lands harder than generic insults: every paragraph \
 needs at least one real punchline built on a real number, not filler like "love it" or "drink up".
+- Playoff games can span more than one week and are decided on total points across all of them. When the facts say a \
+game is not over yet, it's halftime: nobody has won, lost, advanced or been eliminated, so never call that week a win or a loss — \
+say who leads on total points and what the trailer needs. In a game's last week, whoever leads the combined total wins, even if \
+they lost the week.
 - Work in the week's AWARDS by name (overachiever, meltdown, bench crime, clutch or choke) and rivalry lore \
 when rivals met. A "Great White Buffalo watch" line (a player someone let go blowing up for his new team) is \
 prime roast material for whoever let him go: use it when it's there.
@@ -190,7 +200,7 @@ def _fmt_boom_bust(roster: list[dict]) -> tuple[list[str], list[str]]:
     return boom, bust
 
 
-def _side_facts(side: dict, include_result: bool) -> list[str]:
+def _side_facts(side: dict, include_result: bool, halftime: bool = False) -> list[str]:
     facts = [f"{side['team_name']} (owner {side['owner_name']}), season record {side['record'] or '0-0'}"]
 
     if side["streak"] != "neutral":
@@ -209,6 +219,7 @@ def _side_facts(side: dict, include_result: bool) -> list[str]:
         if side["clutch_choke"]:
             facts.append(
                 f"{side['team_name']} was {side['clutch_choke']['label']} this week: {side['clutch_choke']['reason']}"
+                + (" (this week alone — their playoff game isn't over)" if halftime else "")
             )
 
         if side["bench_crime"]:
@@ -283,6 +294,10 @@ async def _shoulda_facts(conn, matchups: list[dict], season: int, league_id: int
             return []
         facts = []
         for m in matchups:
+            # A playoff game spanning weeks isn't won or lost on one
+            # week's lineup ("still loses by 8.8" at halftime, 2026-12-13).
+            if (m.get("playoff_game") or {}).get("legs", 1) > 1:
+                continue
             summary = shoulda.summarize(m["home"], m["away"], slots)
             if summary:
                 fact = shoulda.write_up_fact({"home": who(m["home"]["team_name"]), "away": who(m["away"]["team_name"])}, summary)
@@ -300,8 +315,10 @@ async def _build_facts(conn, matchup: dict, kind: str) -> str:
     season = matchup["season"]
 
     facts: list[str] = []
-    facts += _side_facts(matchup["home"], include_result)
-    facts += _side_facts(matchup["away"], include_result)
+    pg = matchup.get("playoff_game")
+    halftime = bool(pg and pg.get("leg") and pg["leg"] < pg["legs"])
+    facts += _side_facts(matchup["home"], include_result, halftime)
+    facts += _side_facts(matchup["away"], include_result, halftime)
     if include_result:
         facts += await _shoulda_facts(conn, [matchup], season, league_id, lambda name: name)
 
@@ -340,6 +357,9 @@ async def _build_facts(conn, matchup: dict, kind: str) -> str:
 
     if matchup["is_playoff"]:
         facts.append("This is a playoff matchup.")
+        facts += playoff_game.story_facts(
+            matchup.get("playoff_game"), matchup["home"]["team_name"], matchup["away"]["team_name"], final=include_result,
+        )
     if matchup["is_game_of_the_week"]:
         facts.append("This is the league's Game of the Week.")
     people = await pronouns.people_for(
@@ -517,6 +537,20 @@ def _standings_record_str(row) -> str:
     return f"{row['wins']}-{row['losses']}" + (f"-{row['ties']}" if row["ties"] else "")
 
 
+def _unfinished_playoff_teams(matchups: list[dict]) -> set[str]:
+    """Team names in a multi-week playoff game with weeks still to come."""
+    out = set()
+    for m in matchups:
+        pg = m.get("playoff_game")
+        if pg and pg.get("leg") and pg["leg"] < pg["legs"]:
+            out |= {m["home"]["team_name"], m["away"]["team_name"]}
+    return out
+
+
+def _halftime_note(team_name: str, unfinished: set[str]) -> str:
+    return " — for this week only; their playoff game has another week to go, so it isn't a loss or a win" if team_name in unfinished else ""
+
+
 async def _build_weekly_facts(conn, week_context: dict, league_id: int, kind: str) -> str:
     """Same "real, already-computed data only" discipline as _build_facts
     above, just assembled from a whole week's worth of matchups
@@ -558,7 +592,17 @@ async def _build_weekly_facts(conn, week_context: dict, league_id: int, kind: st
     for m in matchups:
         home, away = m["home"], m["away"]
         tag = " (Game of the Week)" if m["matchup_id"] == gow_matchup_id else ""
-        if kind == "recap" and home["score"] is not None and away["score"] is not None:
+        story = playoff_game.story_facts(m.get("playoff_game"), who(home["team_name"]), who(away["team_name"]), final=kind == "recap")
+        if story:
+            # A playoff game that spans weeks: this week's score alone
+            # isn't a result (2026-12-13).
+            if kind == "recap" and home["score"] is not None and away["score"] is not None:
+                facts.append(
+                    f"This week's scores in that game: {who(home['team_name'])} {home['score']}, "
+                    f"{who(away['team_name'])} {away['score']}{tag}"
+                )
+            facts += story
+        elif kind == "recap" and home["score"] is not None and away["score"] is not None:
             if home["score"] == away["score"]:
                 facts.append(f"{who(home['team_name'])} tied {who(away['team_name'])} {home['score']}-{away['score']}{tag}")
             else:
@@ -593,10 +637,11 @@ async def _build_weekly_facts(conn, week_context: dict, league_id: int, kind: st
         facts += await _shoulda_facts(conn, matchups, season, league_id, who)
 
         clutch, choke = await weekly_awards.get_clutch_choke_of_week(conn, season, week, league_id)
+        unfinished = _unfinished_playoff_teams(matchups)
         if clutch:
-            facts.append(f"Clutch performance of the week: {who(clutch['team_name'])} ({clutch['reason']})")
+            facts.append(f"Clutch performance of the week: {who(clutch['team_name'])} ({clutch['reason']}){_halftime_note(clutch['team_name'], unfinished)}")
         if choke:
-            facts.append(f"Choke of the week: {who(choke['team_name'])} ({choke['reason']})")
+            facts.append(f"Choke of the week: {who(choke['team_name'])} ({choke['reason']}){_halftime_note(choke['team_name'], unfinished)}")
 
         facts += await manager_awards.buffalo_facts(conn, season, week, league_id, who)
 

@@ -31,6 +31,15 @@ import { createLiveActivity, type LiveActivityEnvironment } from 'expo-widgets';
 export type MatchupActivityProps = {
   state: 'pre' | 'live' | 'between' | 'final';
   week: number | null;
+  // A playoff game spanning weeks (2026-12-15): "Semifinal · Wk 1 of 2".
+  // The scores are then the combined score, the projections the game's,
+  // and the odds the chance to advance; *WeekScore is this week's alone
+  // once earlier weeks are in the total.
+  round?: string | null;
+  myWeekScore?: number | null;
+  oppWeekScore?: number | null;
+  // The league's name for the header: one Live Activity per league.
+  leagueName?: string | null;
   myName: string;
   oppName: string;
   myScore: number;
@@ -82,9 +91,13 @@ const MatchupActivity = (props: MatchupActivityProps, environment: LiveActivityE
 
   const label = props.state === 'live' ? '● LIVE' : final ? 'FINAL' : pre ? 'KICKOFF SOON' : 'BETWEEN GAMES';
   const labelColor = props.state === 'live' ? live : accent;
-  const odds = props.winProbability !== null ? `${props.winProbability}% to win` : '';
+  const odds = props.winProbability !== null ? `${props.winProbability}% to ${props.round ? 'advance' : 'win'}` : '';
   const left = final ? '' : `You ${props.myLeft} left · Them ${props.oppLeft} left`;
-  const footer = environment.isStale ? 'Updating…' : [odds, left].filter((s) => s.length > 0).join('  ·  ');
+  const weekScore =
+    props.myWeekScore != null && props.oppWeekScore != null ? `This wk ${fmt(props.myWeekScore)}–${fmt(props.oppWeekScore)}` : '';
+  const footer = environment.isStale ? 'Updating…' : [odds, weekScore || left].filter((s) => s.length > 0).join('  ·  ');
+  const league = (props.leagueName || 'The Weekend').toUpperCase();
+  const heading = props.round ? `${props.round} · ${league}`.toUpperCase() : props.week ? `WEEK ${props.week} · ${league}` : league;
 
   // A team's logo, or its initials until the logo is saved on the phone.
   const logo = (teamId: number | null | undefined, initials: string | undefined, size: number, ring: string) => (
@@ -178,9 +191,7 @@ const MatchupActivity = (props: MatchupActivityProps, environment: LiveActivityE
             <HStack>
               <Text modifiers={[font({ size: 11, weight: 'heavy' }), foregroundStyle(labelColor)]}>{label}</Text>
               <Spacer />
-              <Text modifiers={[font({ size: 11, weight: 'heavy' }), foregroundStyle(muted)]}>
-                {props.week ? `WEEK ${props.week} · THE WEEKEND` : 'THE WEEKEND'}
-              </Text>
+              <Text modifiers={[font({ size: 11, weight: 'heavy' }), foregroundStyle(muted), lineLimit(1), minimumScaleFactor(0.7)]}>{heading}</Text>
             </HStack>
             <HStack spacing={6}>
               {side(true, 32)}

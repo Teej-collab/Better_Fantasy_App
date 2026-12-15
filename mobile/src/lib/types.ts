@@ -44,8 +44,46 @@ export type YourWeekMatchup = {
   opponent_in_play: number;
   opponent_score: number | null;
   opponent_projected_total: number;
-  // Null until the matchup has real scores to work with.
+  // Null until the matchup has real scores to work with. In a playoff
+  // game spanning weeks it's the whole game's chance to advance
+  // (week_win_probability is this week's alone).
   win_probability: number | null;
+  week_win_probability?: number | null;
+  // A playoff game spanning weeks (backend app/domain/playoff_game.py);
+  // null or absent otherwise, and from an older backend.
+  playoff_game?: PlayoffGame | null;
+};
+
+// One playoff game across all of its weeks, from your side: running
+// totals, the game's projected totals and chance to advance.
+export type PlayoffGame = {
+  label: string;
+  leg: number | null;
+  legs: number;
+  weeks: number[];
+  weeks_after: number;
+  my_prior: number;
+  opponent_prior: number;
+  my_total: number;
+  opponent_total: number;
+  my_projected_total: number;
+  opponent_projected_total: number;
+  win_probability: number;
+};
+
+// The same game on the matchup page, from the home side.
+export type MatchupPlayoffGame = {
+  label: string;
+  leg: number | null;
+  legs: number;
+  weeks: number[];
+  weeks_after: number;
+  home_prior: number;
+  away_prior: number;
+  home_total: number;
+  away_total: number;
+  home_projected_total: number;
+  away_projected_total: number;
 };
 
 export type YourWeek = {
@@ -129,8 +167,10 @@ export type MatchupContextSide = {
   touchdowns: { player_name: string; position: string | null; touchdowns: number }[];
   bench_crime: { bench_player: string; started_player: string; position: string; points_diff: number; severity: string } | null;
   clutch_choke: { label: 'clutch' | 'choke'; reason: string } | null;
-  // Only once the matchup has real scores (0–100).
+  // Only once the matchup has real scores (0–100). In a playoff game
+  // spanning weeks, the chance to advance; week_win_probability is this week's.
   win_probability: number | null;
+  week_win_probability?: number | null;
 };
 
 export type RecentMeeting = {
@@ -173,6 +213,7 @@ export type WeekMatchupContextItem = {
   preview?: string | null;
   home: MatchupContextSide;
   away: MatchupContextSide;
+  playoff_game?: MatchupPlayoffGame | null;
 };
 
 export type WeekMatchupContext = {

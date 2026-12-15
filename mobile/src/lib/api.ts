@@ -358,10 +358,14 @@ export const api = {
     device_id: string;
     activity_id?: string;
     matchup_id?: number;
+    // The league this activity follows: one runs per league (2026-12-15).
+    league_id?: number;
     // The phone's widgets folder, where team logos are saved (lib/widgetAssets.ts).
     asset_dir?: string;
   }) =>
-    request<{ ok: boolean }>('/push/live-activity', { method: 'POST', body: JSON.stringify(body) }),
+    // league_id/matchup_id come back for an activity: what the backend
+    // decided it follows (a remotely started one can't say for itself).
+    request<{ ok: boolean; league_id?: number; matchup_id?: number | null }>('/push/live-activity', { method: 'POST', body: JSON.stringify(body) }),
   endLiveActivity: (body: { activity_id?: string; device_id?: string }) =>
     request<{ ok: boolean }>('/push/live-activity/end', { method: 'POST', body: JSON.stringify(body) }),
   unregisterNativePush: (deviceId: string) =>
@@ -370,6 +374,8 @@ export const api = {
   currentWeek: (season: number) =>
     request<{ season: number; current_week: number | null }>(`/seasons/${season}/current-week`),
   myWeek: () => request<YourWeek>('/me/week'),
+  // Your Week in every league you're in, for one Live Activity per league.
+  myWeeks: () => request<{ leagues: { league_id: number; league_name: string; week: YourWeek }[] }>('/me/weeks'),
   preferences: () => request<OwnerPreferences>('/settings/preferences'),
   updatePreferences: (patch: Partial<OwnerPreferences>) =>
     request<OwnerPreferences>('/settings/preferences', { method: 'PUT', body: JSON.stringify(patch) }),

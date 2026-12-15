@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import { useAppearance } from '@/lib/appearance';
 import { haptics } from '@/lib/haptics';
 import { useActiveLeagueName, useMe, useMySettings, useMyUsername, useMyWeek, useOwnerPhotos } from '@/lib/queries';
+import { gameView } from '@/lib/playoffGame';
 
 // The bar across the top of every tab (2026-10 navigation pass): your
 // league on the left — tap for the league picker (switch, join, or
@@ -121,6 +122,10 @@ function ScoreChip() {
   const m = useMyWeek().data?.matchup ?? null;
   if (!m || m.my_score === null) return null;
   const live = m.my_in_play + m.opponent_in_play > 0;
+  // A playoff game spanning weeks shows its combined score (lib/playoffGame.ts).
+  const g = gameView(m);
+  const mine = g.myScore ?? 0;
+  const theirs = g.oppScore ?? 0;
   return (
     <Pressable
       onPress={() => {
@@ -129,10 +134,10 @@ function ScoreChip() {
       }}
       style={styles.obScore}
       accessibilityRole="button"
-      accessibilityLabel={`Your matchup, ${m.my_score.toFixed(1)} to ${(m.opponent_score ?? 0).toFixed(1)}`}>
+      accessibilityLabel={`Your ${g.game ? `${g.game.label.toLowerCase()}, combined` : 'matchup'}, ${mine.toFixed(1)} to ${theirs.toFixed(1)}`}>
       {live && <LiveDot size={6} />}
-      <Text style={styles.obScoreMine}>{m.my_score.toFixed(1)}</Text>
-      <Text style={styles.obScoreThem}>{(m.opponent_score ?? 0).toFixed(1)}</Text>
+      <Text style={styles.obScoreMine}>{mine.toFixed(1)}</Text>
+      <Text style={styles.obScoreThem}>{theirs.toFixed(1)}</Text>
     </Pressable>
   );
 }

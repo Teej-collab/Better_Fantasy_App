@@ -196,6 +196,9 @@ class LiveActivityTokenBody(BaseModel):
     device_id: str
     activity_id: str | None = None
     matchup_id: int | None = None
+    # One Live Activity per league (2026-12-15): the league this one
+    # follows. Absent from older app builds (the active league then).
+    league_id: int | None = None
     # The phone's widgets folder (a file:// URL), where it keeps team logos.
     asset_dir: str | None = None
 
@@ -217,9 +220,15 @@ async def register_live_activity_token(body: LiveActivityTokenBody, request: Req
             raise HTTPException(status_code=409, detail="No league yet — join or create one first")
         league_id = await require_active_league_id(conn, payload)
         if body.kind == "activity":
-            await live_activity_queries.upsert_activity_token(
-                conn, owner_id, league_id, body.device_id, body.token, body.activity_id, body.matchup_id, asset_dir
+            league_id, matchup_id = await live_activity_queries.resolve_activity_league(
+                conn, payload["user_id"], owner_id, league_id, body.activity_id, body.league_id, body.matchup_id
             )
+            await live_activity_queries.upsert_activity_token(
+                conn, owner_id, league_id, body.device_id, body.token, body.activity_id, matchup_id, asset_dir
+            )
+            # The app can't read back what a remotely started activity is
+            # for: it learns it here.
+            return {"ok": True, "league_id": league_id, "matchup_id": matchup_id}
         else:
             await live_activity_queries.upsert_start_token(conn, owner_id, league_id, body.device_id, body.token, asset_dir)
     return {"ok": True}

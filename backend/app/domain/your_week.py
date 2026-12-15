@@ -20,6 +20,7 @@ from app.config import DEFAULT_LEAGUE_ID
 from app.db import on_own_conn
 from app.domain.live_injuries import get_injury_states
 from app.domain.live_projection import game_clock_by_pro_team, live_team_total, remaining_share
+from app.domain.playoff_game import frame as playoff_frame, game_for_matchup, regular_season_ppg
 from app.domain.streaks import get_result_streaks
 from app.domain.win_probability import estimate_win_probability
 from app.providers.nfl_scoreboard import get_week_scoreboard, is_week_final
@@ -177,13 +178,28 @@ async def build_your_week(conn, owner_id: int, season: int, league_id: int = DEF
 
     # Same live projections as the matchup page, so the two can never
     # show different odds for one game.
+    my_share = remaining_share(my_roster, game_clock, injuries) if my_roster else 1.0
+    opp_share = remaining_share(opp_roster, game_clock, injuries) if opp_roster else 1.0
     win_probability = estimate_win_probability(
         float(my_score or 0), my_projected,
         float(opp_score or 0), opp_projected,
-        stdev,
-        remaining_share(my_roster, game_clock, injuries) if my_roster else 1.0,
-        remaining_share(opp_roster, game_clock, injuries) if opp_roster else 1.0,
+        stdev, my_share, opp_share,
     )
+
+    # A playoff game can span weeks (app/domain/playoff_game.py): the
+    # whole game's running totals, projections and chance to advance.
+    # win_probability becomes the game's — what "chance to win" means in
+    # a two-week round — and week_win_probability keeps this week's.
+    playoff_game = None
+    if matchup["is_playoff"]:
+        game = await game_for_matchup(conn, matchup["matchup_id"])
+        if game is not None:
+            playoff_game = playoff_frame(
+                game, week, team["team_id"], opp_team_id,
+                {"score": my_score, "projected": my_projected, "share": my_share},
+                {"score": opp_score, "projected": opp_projected, "share": opp_share},
+                await regular_season_ppg(conn, season, league_id), stdev,
+            )
 
     base["matchup"] = {
         "matchup_id": matchup["matchup_id"],
@@ -210,6 +226,8 @@ async def build_your_week(conn, owner_id: int, season: int, league_id: int = DEF
         "opponent_score": float(opp_score) if opp_score is not None else None,
         "opponent_projected_total": opp_projected,
         "opponent_pregame_projected_total": opp_pregame,
-        "win_probability": win_probability,
+        "win_probability": playoff_game["win_probability"] if playoff_game else win_probability,
+        "week_win_probability": win_probability,
+        "playoff_game": playoff_game,
     }
     return base

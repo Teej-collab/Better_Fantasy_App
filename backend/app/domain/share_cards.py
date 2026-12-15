@@ -172,7 +172,13 @@ async def matchup_card(conn, league_id: int, ref: dict) -> dict | None:
             sides[key]["left_on_bench"] = summary[key]["left"]
 
     home, away = sides["home"], sides["away"]
-    leader = home if home["score"] >= away["score"] else away
+    # A playoff game spanning weeks is led on the combined score, and
+    # its first week has no loser to second-guess (2026-12-13).
+    pg = detail.get("playoff_game") if (detail.get("playoff_game") or {}).get("legs", 1) > 1 else None
+    total = {"home": pg["home_total"], "away": pg["away_total"]} if pg else {"home": home["score"], "away": away["score"]}
+    if pg:
+        summary = None  # the bench verdict is one week's, not the game's
+    leader = home if total["home"] >= total["away"] else away
     trailer = away if leader is home else home
     stars = sorted(leader["_starters"], key=lambda p: p.get("points_scored") or 0, reverse=True)[:2]
     crime = trailer["_bench_crime"]
@@ -185,7 +191,8 @@ async def matchup_card(conn, league_id: int, ref: dict) -> dict | None:
         "home": {k: v for k, v in home.items() if not k.startswith("_")},
         "away": {k: v for k, v in away.items() if not k.startswith("_")},
         "leader": "home" if leader is home else "away",
-        "margin": round(abs(home["score"] - away["score"]), 1),
+        "margin": round(abs(total["home"] - total["away"]), 1),
+        "playoff_game": pg,
         "stars": [
             {
                 "name": p["player_name"],

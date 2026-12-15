@@ -207,3 +207,52 @@ async def test_expired_token_counts_as_gone(monkeypatch):
     monkeypatch.setattr(apns_client, "require_apns_configured", lambda: ("k", "t", "com.example.app", "p"))
     monkeypatch.setattr(apns_client, "_get_client", lambda sandbox=False: _Client())
     assert await apns_client.send_live_activity("tok", {"event": "update"}) == (False, True)
+
+
+def test_a_two_week_playoff_game_shows_the_combined_score():
+    week = _week(my=40.0, opp=30.0)
+    week["matchup"]["playoff_game"] = {
+        "label": "Semifinal", "leg": 2, "legs": 2,
+        "my_total": 129.7, "opponent_total": 131.7, "my_projected_total": 199.7, "opponent_projected_total": 196.7,
+    }
+    props = live_activity.props_for(week)
+    assert props["round"] == "Semifinal · Wk 2 of 2"
+    assert (props["myScore"], props["oppScore"]) == (129.7, 131.7)
+    assert (props["myWeekScore"], props["oppWeekScore"]) == (40.0, 30.0)
+    assert props["myProjected"] == 199.7
+
+
+def test_a_regular_week_has_no_round():
+    props = live_activity.props_for(_week())
+    assert props["round"] is None and props["myWeekScore"] is None and props["myScore"] == 50.0
+
+
+async def test_one_live_activity_per_league_started_one_at_a_time(pool, harness, monkeypatch):
+    """Each league with a live game gets its own Lock Screen activity
+    (2026-12-15); the second waits until the first has registered, so the
+    phone's unnamed registration can only belong to one remote start."""
+    owner = await _seed_owner(pool, 707)
+
+    async def two_leagues(conn, owner_id, season):
+        return [1, 2]
+
+    async def fake_build(conn, owner_id, season, league_id):
+        return _week(matchup_id=100 + league_id)
+
+    monkeypatch.setattr(queries, "owner_league_ids", two_leagues)
+    monkeypatch.setattr(live_activity, "build_your_week", fake_build)
+    try:
+        async with pool.acquire() as conn:
+            await queries.upsert_start_token(conn, owner, 1, "dev-1", "start-tok-multi")
+        await live_activity.run_tick(pool)
+        await live_activity.run_tick(pool)
+        started = [json.loads(aps["content-state"]["props"])["matchupId"] for _, aps in harness["sent"] if aps["event"] == "start"]
+        assert started == [101]  # league 2 waits for league 1's activity to register
+
+        async with pool.acquire() as conn:
+            await queries.upsert_activity_token(conn, owner, 1, "dev-1", "tok-l1", "act-l1", 101)
+        await live_activity.run_tick(pool)
+        started = [json.loads(aps["content-state"]["props"])["matchupId"] for _, aps in harness["sent"] if aps["event"] == "start"]
+        assert started == [101, 102]
+    finally:
+        await _cleanup(pool, owner)

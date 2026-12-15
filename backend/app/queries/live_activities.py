@@ -101,3 +101,82 @@ async def claim_remote_start(conn, owner_id: int, matchup_id: int) -> bool:
         owner_id, matchup_id,
     )
     return row is not None
+
+
+async def resolve_activity_league(
+    conn, user_id: int, owner_id: int, active_league_id: int,
+    activity_id: str | None, league_id: int | None, matchup_id: int | None,
+) -> tuple[int, int | None]:
+    """Which league (and matchup) a Live Activity follows — one runs per
+    league (2026-12-15). In order: what this activity was already
+    registered as; the matchup the app names (its own league, when it's
+    yours); the league the app names (when you're a member); a matchup
+    the backend started remotely that has no activity yet (the phone
+    can't read back what a remote start was for); else the active league."""
+    if activity_id:
+        known = await conn.fetchrow(
+            "SELECT league_id, matchup_id FROM live_activity_tokens WHERE kind = 'activity' AND owner_id = $1 "
+            "AND activity_id = $2 AND matchup_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1",
+            owner_id, activity_id,
+        )
+        if known and matchup_id is None:
+            return known["league_id"], known["matchup_id"]
+    if matchup_id is not None:
+        found = await conn.fetchval(
+            """
+            SELECT m.league_id FROM matchups m JOIN teams_by_season t ON t.id IN (m.home_team_id, m.away_team_id)
+            WHERE m.id = $1 AND t.owner_id = $2
+            """,
+            matchup_id, owner_id,
+        )
+        if found is not None:
+            return found, matchup_id
+    if league_id is not None and await conn.fetchval(
+        "SELECT 1 FROM league_members WHERE league_id = $1 AND user_id = $2", league_id, user_id
+    ):
+        return league_id, matchup_id
+    if matchup_id is None:
+        pending = await conn.fetchrow(
+            """
+            SELECT rs.matchup_id, m.league_id FROM live_activity_remote_starts rs
+            JOIN matchups m ON m.id = rs.matchup_id
+            WHERE rs.owner_id = $1 AND rs.started_at > now() - interval '6 hours'
+              AND NOT EXISTS (
+                  SELECT 1 FROM live_activity_tokens t
+                  WHERE t.active AND t.kind = 'activity' AND t.owner_id = rs.owner_id AND t.matchup_id = rs.matchup_id
+              )
+            ORDER BY rs.started_at DESC LIMIT 1
+            """,
+            owner_id,
+        )
+        if pending:
+            return pending["league_id"], pending["matchup_id"]
+    return active_league_id, matchup_id
+
+
+async def remote_start_pending(conn, owner_id: int, seconds: int = 120) -> bool:
+    """A remote start for this owner went out in the last `seconds` and its
+    Live Activity hasn't registered yet. Remote starts for a second league
+    wait for it, so the phone's next unnamed registration can only be the
+    one that's pending (resolve_activity_league)."""
+    return bool(
+        await conn.fetchval(
+            """
+            SELECT 1 FROM live_activity_remote_starts rs
+            WHERE rs.owner_id = $1 AND rs.started_at > now() - make_interval(secs => $2)
+              AND NOT EXISTS (
+                  SELECT 1 FROM live_activity_tokens t
+                  WHERE t.active AND t.kind = 'activity' AND t.owner_id = rs.owner_id AND t.matchup_id = rs.matchup_id
+              )
+            """,
+            owner_id, seconds,
+        )
+    )
+
+
+async def owner_league_ids(conn, owner_id: int, season: int) -> list[int]:
+    rows = await conn.fetch(
+        "SELECT DISTINCT league_id FROM teams_by_season WHERE owner_id = $1 AND season = $2 AND league_id IS NOT NULL ORDER BY league_id",
+        owner_id, season,
+    )
+    return [r["league_id"] for r in rows]
