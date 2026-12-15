@@ -101,13 +101,17 @@ async def test_update_once_per_change_then_end_when_final(pool, harness):
         await _cleanup(pool, owner)
 
 
-async def test_activity_for_an_old_matchup_is_ended(pool, harness):
+async def test_activity_left_on_last_weeks_game_moves_to_this_weeks(pool, harness):
+    # One Live Activity per phone now (2026-12-15): it follows its league's
+    # current game rather than ending.
     owner = await _seed_owner(pool, 702)
     try:
         async with pool.acquire() as conn:
             await queries.upsert_activity_token(conn, owner, 1, "dev-1", "tok-b", "act-2", 3)
         await live_activity.run_tick(pool)
-        assert [aps["event"] for _, aps in harness["sent"]] == ["end"]
+        assert [aps["event"] for _, aps in harness["sent"]] == ["update"]
+        async with pool.acquire() as conn:
+            assert await queries.has_active_activity(conn, owner, 7)
     finally:
         await _cleanup(pool, owner)
 
@@ -227,32 +231,77 @@ def test_a_regular_week_has_no_round():
     assert props["round"] is None and props["myWeekScore"] is None and props["myScore"] == 50.0
 
 
-async def test_one_live_activity_per_league_started_one_at_a_time(pool, harness, monkeypatch):
-    """Each league with a live game gets its own Lock Screen activity
-    (2026-12-15); the second waits until the first has registered, so the
-    phone's unnamed registration can only belong to one remote start."""
+async def test_one_live_activity_pages_through_every_league(pool, harness, monkeypatch):
+    """A phone gets one Live Activity with a page per league (2026-12-15);
+    the Lock Screen's Next button turns it (natively), and the backend
+    then follows the league it was turned to."""
     owner = await _seed_owner(pool, 707)
 
     async def two_leagues(conn, owner_id, season):
         return [1, 2]
 
     async def fake_build(conn, owner_id, season, league_id):
-        return _week(matchup_id=100 + league_id)
+        return _week(matchup_id=100 + league_id, in_play=1 if league_id == 2 else 0)
+
+    async def build_12(conn, owner_id, device_id):
+        return True
 
     monkeypatch.setattr(queries, "owner_league_ids", two_leagues)
+    monkeypatch.setattr(queries, "device_can_page", build_12)
     monkeypatch.setattr(live_activity, "build_your_week", fake_build)
     try:
         async with pool.acquire() as conn:
             await queries.upsert_start_token(conn, owner, 1, "dev-1", "start-tok-multi")
         await live_activity.run_tick(pool)
         await live_activity.run_tick(pool)
-        started = [json.loads(aps["content-state"]["props"])["matchupId"] for _, aps in harness["sent"] if aps["event"] == "start"]
-        assert started == [101]  # league 2 waits for league 1's activity to register
+        starts = [json.loads(aps["content-state"]["props"]) for _, aps in harness["sent"] if aps["event"] == "start"]
+        assert len(starts) == 1
+        props = starts[0]
+        # Opens on the league with a game on; both leagues are pages.
+        assert props["matchupId"] == 102 and props["page"] == 1
+        assert [p["leagueId"] for p in props["pages"]] == [1, 2]
 
         async with pool.acquire() as conn:
-            await queries.upsert_activity_token(conn, owner, 1, "dev-1", "tok-l1", "act-l1", 101)
+            await queries.upsert_activity_token(conn, owner, 2, "dev-1", "tok-paged", "act-paged", 102)
         await live_activity.run_tick(pool)
-        started = [json.loads(aps["content-state"]["props"])["matchupId"] for _, aps in harness["sent"] if aps["event"] == "start"]
-        assert started == [101, 102]
+        assert [aps["event"] for _, aps in harness["sent"]].count("start") == 1  # still one per phone
+
+        # The Next button: the phone turns to league 1 and reports it.
+        harness["sent"].clear()
+        async with pool.acquire() as conn:
+            await conn.execute("UPDATE live_activity_tokens SET last_sent_at = now() - interval '1 minute' WHERE owner_id = $1", owner)
+            assert await queries.turn_page(conn, "tok-paged", 1, TEST_SEASON) is False  # no team in league 1 this season
+            row_id = await conn.fetchval("SELECT id FROM live_activity_tokens WHERE token = 'tok-paged'")
+            await queries.set_following(conn, row_id, 1, 101)
+        await live_activity.run_tick(pool)
+        props = json.loads(harness["sent"][-1][1]["content-state"]["props"])
+        assert props["matchupId"] == 101 and props["page"] == 0
     finally:
         await _cleanup(pool, owner)
+
+
+def test_one_league_has_no_pages():
+    props = live_activity.paged([{**live_activity.props_for(_week()), "leagueId": 1}], 1)
+    assert props["pages"] is None and props["page"] == 0
+
+
+def test_an_older_build_gets_one_page():
+    # Build 11 gets the new JS over the air but can't turn pages natively.
+    pages = [{**live_activity.props_for(_week(matchup_id=100 + i)), "leagueId": i} for i in (1, 2)]
+    props = live_activity.paged(pages, 2, can_page=False)
+    assert props["pages"] is None and props["matchupId"] == 102
+
+
+async def test_build_number_from_the_registered_app_version(pool):
+    owner = await _seed_owner(pool, 708)
+    try:
+        async with pool.acquire() as conn:
+            for device, version in (("dev-old", "1.0.0"), ("dev-11", "1.0.0 (11)"), ("dev-12", "1.0.0 (12)")):
+                await conn.execute(
+                    "INSERT INTO native_push_tokens (owner_id, device_id, platform, push_token, app_version) VALUES ($1, $2, 'ios', $3, $4)",
+                    owner, device, f"tok-{device}", version,
+                )
+            assert [await queries.device_can_page(conn, owner, d) for d in ("dev-old", "dev-11", "dev-12", "none")] == [False, False, True, False]
+    finally:
+        async with pool.acquire() as conn:
+            await conn.execute("DELETE FROM native_push_tokens WHERE owner_id = $1", owner)

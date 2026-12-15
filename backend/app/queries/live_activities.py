@@ -2,6 +2,7 @@
 Live Activity push tokens (migration e8a0c2d4f6b9) — the lock-screen and
 Dynamic Island live score on iOS.
 """
+import re
 
 
 async def upsert_activity_token(
@@ -180,3 +181,70 @@ async def owner_league_ids(conn, owner_id: int, season: int) -> list[int]:
         owner_id, season,
     )
     return [r["league_id"] for r in rows]
+
+
+async def has_active_activity_on_device(conn, owner_id: int, device_id: str) -> bool:
+    """The paged Live Activity (2026-12-15): one per phone."""
+    return bool(
+        await conn.fetchval(
+            "SELECT 1 FROM live_activity_tokens WHERE active AND kind = 'activity' AND owner_id = $1 AND device_id = $2",
+            owner_id, device_id,
+        )
+    )
+
+
+async def set_following(conn, token_id: int, league_id: int, matchup_id: int | None) -> None:
+    """Which league's page a Live Activity shows (the phone's "Next" button,
+    or the backend moving it off a page that's gone)."""
+    await conn.execute(
+        "UPDATE live_activity_tokens SET league_id = $2, matchup_id = $3, updated_at = now() WHERE id = $1",
+        token_id, league_id, matchup_id,
+    )
+
+
+async def turn_page(conn, token: str, league_id: int, season: int) -> bool:
+    """The phone turned its Live Activity to `league_id` (POST
+    /push/live-activity/page). The activity's own push token is the
+    credential: only that phone has it. False for an unknown token or a
+    league the owner has no team in."""
+    row = await conn.fetchrow(
+        "SELECT id, owner_id FROM live_activity_tokens WHERE token = $1 AND kind = 'activity' AND active", token
+    )
+    if row is None:
+        return False
+    team_id = await conn.fetchval(
+        "SELECT id FROM teams_by_season WHERE owner_id = $1 AND league_id = $2 AND season = $3",
+        row["owner_id"], league_id, season,
+    )
+    if team_id is None:
+        return False
+    matchup_id = await conn.fetchval(
+        """
+        SELECT m.id FROM matchups m JOIN league_state s ON s.season = m.season AND s.current_week = m.week
+        WHERE m.season = $1 AND m.league_id = $2 AND $3 IN (m.home_team_id, m.away_team_id)
+        """,
+        season, league_id, team_id,
+    )
+    await conn.execute(
+        "UPDATE live_activity_tokens SET league_id = $2, matchup_id = $3, last_props = NULL, updated_at = now() WHERE id = $1",
+        row["id"], league_id, matchup_id,
+    )
+    return True
+
+
+# The first iOS build whose native code turns Live Activity pages
+# (mobile/patches/expo-widgets: LiveActivityPager).
+PAGING_BUILD = 12
+
+
+async def device_can_page(conn, owner_id: int, device_id: str) -> bool:
+    """Whether this phone's app build can turn Live Activity pages. Its
+    JS arrives over the air on older builds too, but the Next button only
+    works with build 12's native code, so older phones get one page.
+    native_push_tokens.app_version reads "1.0.0 (12)" from build 12 on."""
+    version = await conn.fetchval(
+        "SELECT app_version FROM native_push_tokens WHERE owner_id = $1 AND device_id = $2 ORDER BY updated_at DESC LIMIT 1",
+        owner_id, device_id,
+    )
+    match = re.search(r"\((\d+)\)", version or "")
+    return bool(match) and int(match.group(1)) >= PAGING_BUILD

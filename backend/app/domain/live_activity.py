@@ -115,6 +115,38 @@ def props_for(week: dict | None) -> dict | None:
     }
 
 
+# ActivityKit caps a push at 4 KB, so a phone pages through at most this
+# many leagues.
+MAX_PAGES = 5
+# Only what MatchupActivity.tsx draws goes into each page.
+_PAGE_KEYS = (
+    "leagueId", "leagueName", "state", "week", "round", "myName", "oppName", "myScore", "oppScore",
+    "myWeekScore", "oppWeekScore", "myProjected", "oppProjected", "myLeft", "oppLeft", "winProbability",
+    "matchupId", "myTeamId", "oppTeamId", "myInitials", "oppInitials",
+)
+
+
+def paged(pages: list[dict], league_id: int | None, can_page: bool = True) -> dict | None:
+    """The Live Activity's props with every league as a page (2026-12-15,
+    a league member's ask: flip between leagues on the Lock Screen). The
+    top level is the page showing — `page` is its index, the one the
+    phone's "Next" button turns (natively, in expo-widgets'
+    LiveActivityPager; mobile/patches) — so a layout that knows nothing of
+    pages still shows it. `league_id` is the league the activity follows;
+    when it has no page, the first league with a game on. A phone whose
+    build can't turn pages (can_page False) gets just the one showing."""
+    if not pages:
+        return None
+    index = next((i for i, p in enumerate(pages) if p["leagueId"] == league_id), None)
+    if index is None:
+        index = next((i for i, p in enumerate(pages) if p["state"] == "live"), 0)
+    return {
+        **pages[index],
+        "page": index,
+        "pages": [{k: p.get(k) for k in _PAGE_KEYS} for p in pages] if len(pages) > 1 and can_page else None,
+    }
+
+
 def _with_device_and_moment(props: dict, row, owner_id: int, league_id: int) -> tuple[dict, dict | None]:
     """Adds this phone's logo folder, and the latest touchdown. Returns
     the props and, when the moment is fresh and this Live Activity hasn't
@@ -201,14 +233,38 @@ async def run_tick(pool) -> dict:
                     weeks[key] = None
         return weeks[key]
 
+    owner_pages: dict[int, list[dict]] = {}
+
+    async def pages_for(owner_id: int, fallback_league: int) -> list[dict]:
+        """One page per league with a matchup this week (2026-12-15)."""
+        if owner_id not in owner_pages:
+            async with pool.acquire() as conn:
+                league_ids = await queries.owner_league_ids(conn, owner_id, season) or [fallback_league]
+            pages = []
+            for league_id in league_ids:
+                props = await named(props_for(await week_for(owner_id, league_id)), league_id)
+                if props is not None:
+                    pages.append({**props, "leagueId": league_id})
+            owner_pages[owner_id] = pages[:MAX_PAGES]
+        return owner_pages[owner_id]
+
+    paging: dict[tuple[int, str], bool] = {}
+
+    async def can_page(row) -> bool:
+        key = (row["owner_id"], row["device_id"])
+        if key not in paging:
+            async with pool.acquire() as conn:
+                paging[key] = await queries.device_can_page(conn, row["owner_id"], row["device_id"])
+        return paging[key]
+
     now = datetime.now(timezone.utc)
     for row in activities:
-        props = await named(props_for(await week_for(row["owner_id"], row["league_id"])), row["league_id"])
+        pages = await pages_for(row["owner_id"], row["league_id"])
+        props = paged(pages, row["league_id"], await can_page(row))
         alert = None
         if props is not None:
-            props, alert = _with_device_and_moment(props, row, row["owner_id"], row["league_id"])
-        stale_matchup = props is not None and row["matchup_id"] is not None and props["matchupId"] != row["matchup_id"]
-        if props is None or stale_matchup:
+            props, alert = _with_device_and_moment(props, row, row["owner_id"], props["leagueId"])
+        if props is None:
             aps = {"timestamp": int(time.time()), "event": "end", "dismissal-date": int(time.time())}
             if row["last_props"]:
                 aps["content-state"] = {"name": ACTIVITY_NAME, "props": row["last_props"]}
@@ -217,9 +273,13 @@ async def run_tick(pool) -> dict:
                 await queries.deactivate_token(conn, row["id"])
             counts["ended"] += 1
             continue
+        if props["leagueId"] != row["league_id"] or props["matchupId"] != row["matchup_id"]:
+            # Last week's game rolled over, or the page it followed is gone.
+            async with pool.acquire() as conn:
+                await queries.set_following(conn, row["id"], props["leagueId"], props["matchupId"])
 
         comparable = _comparable(props)
-        if props["state"] == "final":
+        if all(p["state"] == "final" for p in pages):
             aps = {
                 "timestamp": int(time.time()),
                 "event": "end",
@@ -243,42 +303,39 @@ async def run_tick(pool) -> dict:
             # Lock Screen banner) for a moment: the TOUCHDOWN view.
             aps["alert"] = {**alert, "sound": "default"}
         # Live scoring is worth an immediate update; anything else can wait for a cheaper slot.
-        if await _send(pool, row, aps, priority=10 if props["state"] == "live" else 5):
+        live_now = any(p["state"] == "live" for p in pages)
+        if await _send(pool, row, aps, priority=10 if live_now else 5):
             async with pool.acquire() as conn:
                 await queries.record_sent(conn, row["id"], comparable)
             counts["updated"] += 1
 
     if starts and await games_live():
         for row in starts:
-            # Every league you're in gets its own Live Activity (2026-12-15),
-            # one remote start at a time: the phone can't say which start a
-            # new activity came from, so a second league waits until the
-            # first one has registered (queries.resolve_activity_league).
+            # One Live Activity per phone, with a page for each league
+            # (2026-12-15), opened on the first league with a game on.
+            pages = await pages_for(row["owner_id"], row["league_id"])
+            first_live = next((p for p in pages if p["state"] == "live"), None)
+            if first_live is None:
+                continue
+            props = paged(pages, first_live["leagueId"], await can_page(row))
+            props, _ = _with_device_and_moment(props, row, row["owner_id"], props["leagueId"])
             async with pool.acquire() as conn:
-                league_ids = await queries.owner_league_ids(conn, row["owner_id"], season) or [row["league_id"]]
-            for league_id in league_ids:
-                props = await named(props_for(await week_for(row["owner_id"], league_id)), league_id)
-                if not props or props["state"] != "live":
+                if await queries.has_active_activity_on_device(conn, row["owner_id"], row["device_id"]):
                     continue
-                props, _ = _with_device_and_moment(props, row, row["owner_id"], league_id)
-                async with pool.acquire() as conn:
-                    if await queries.has_active_activity(conn, row["owner_id"], props["matchupId"]):
-                        continue
-                    if await queries.remote_start_pending(conn, row["owner_id"]):
-                        break
-                    if not await queries.claim_remote_start(conn, row["owner_id"], props["matchupId"]):
-                        continue
-                aps = {
-                    "timestamp": int(time.time()),
-                    "event": "start",
-                    "attributes-type": "LiveActivityAttributes",
-                    "attributes": {},
-                    "content-state": _content_state(props),
-                    "alert": _alert_for_start(props),
-                }
-                if await _send(pool, row, aps, priority=10):
-                    counts["started"] += 1
-                break  # one remote start per device per tick
+                if await queries.remote_start_pending(conn, row["owner_id"]):
+                    continue
+                if not await queries.claim_remote_start(conn, row["owner_id"], props["matchupId"]):
+                    continue
+            aps = {
+                "timestamp": int(time.time()),
+                "event": "start",
+                "attributes-type": "LiveActivityAttributes",
+                "attributes": {},
+                "content-state": _content_state(props),
+                "alert": _alert_for_start(props),
+            }
+            if await _send(pool, row, aps, priority=10):
+                counts["started"] += 1
 
     if await games_live() and time.time() - _last_widget_refresh >= WIDGET_REFRESH_SECONDS:
         _last_widget_refresh = time.time()

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from app.auth.config import SessionConfig
 from app.auth.league_context import require_active_league_id, resolve_owner_id
 from app.auth.session import decode_session_token, get_session_token
-from app.config import VAPID_PUBLIC_KEY
+from app.config import VAPID_PUBLIC_KEY, _require
 from app.db import get_pool
 from app.notifications import dispatcher, formatter
 from app.queries import live_activities as live_activity_queries
@@ -231,6 +231,26 @@ async def register_live_activity_token(body: LiveActivityTokenBody, request: Req
             return {"ok": True, "league_id": league_id, "matchup_id": matchup_id}
         else:
             await live_activity_queries.upsert_start_token(conn, owner_id, league_id, body.device_id, body.token, asset_dir)
+    return {"ok": True}
+
+
+class LiveActivityPageBody(BaseModel):
+    token: str
+    league_id: int
+
+
+@router.post("/live-activity/page")
+async def turn_live_activity_page(body: LiveActivityPageBody, pool=Depends(get_pool)):
+    """The Lock Screen's "Next" button turned a Live Activity to another
+    league's page (2026-12-15). Sent by the phone natively, with no app
+    session (the app may not be running): the activity's push token is
+    the credential. From now on its pushes show that league."""
+    if not body.token or len(body.token) > 400:
+        raise HTTPException(status_code=400, detail="token is required")
+    season = int(_require("ACTIVE_SEASON"))
+    async with pool.acquire() as conn:
+        if not await live_activity_queries.turn_page(conn, body.token, body.league_id, season):
+            raise HTTPException(status_code=404, detail="No such Live Activity or league")
     return {"ok": True}
 
 

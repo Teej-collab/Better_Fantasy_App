@@ -375,7 +375,9 @@ export const api = {
     request<{ season: number; current_week: number | null }>(`/seasons/${season}/current-week`),
   myWeek: () => request<YourWeek>('/me/week'),
   // Your Week in every league you're in, for one Live Activity per league.
-  myWeeks: () => request<{ leagues: { league_id: number; league_name: string; week: YourWeek }[] }>('/me/weeks'),
+  // following: which league each of your Live Activities shows (activity id → league id).
+  myWeeks: () =>
+    request<{ leagues: { league_id: number; league_name: string; week: YourWeek }[]; following?: Record<string, number> }>('/me/weeks'),
   preferences: () => request<OwnerPreferences>('/settings/preferences'),
   updatePreferences: (patch: Partial<OwnerPreferences>) =>
     request<OwnerPreferences>('/settings/preferences', { method: 'PUT', body: JSON.stringify(patch) }),

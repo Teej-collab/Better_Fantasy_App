@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 
 import { api } from '@/lib/api';
@@ -19,9 +20,11 @@ import type { MatchupActivityProps } from '@/widgets/MatchupActivity';
 //   rest of the time (backend/app/domain/live_activity.py) using the
 //   token each Live Activity hands us, which we register here.
 // - Ends when the matchup is final (the result stays up for a while).
-// - One per league with a game on (2026-12-15, a league member's ask:
-//   "look at other leagues"). iOS stacks them on the Lock Screen; a Live
-//   Activity can't be swiped through like pages.
+// - One per phone, with a page for each of your leagues (2026-12-15, a
+//   league member's ask: "look at other leagues"). A Live Activity can't
+//   be swiped, so a Next button turns the page — natively, in our
+//   expo-widgets patch (patches/expo-widgets+*.patch), so it works with
+//   the app closed — and tells the backend, which keeps pushing that page.
 // - Settings → Notifications → "Live score on Lock Screen" turns it off.
 
 export const canUseLiveActivities = canUseWidgets && Platform.OS === 'ios';
@@ -163,24 +166,50 @@ async function registerActivity(activity: Activity, follows?: Followed) {
 }
 
 type LeagueWeek = { leagueId: number | null; leagueName: string | null; week: YourWeek };
+type Weeks = { leagues: LeagueWeek[]; following: Record<string, number> };
 
 // Every league's week, or just the active league's when /me/weeks isn't
 // there (an older backend) or fails.
-async function leagueWeeks(week: YourWeek | null): Promise<LeagueWeek[]> {
+async function leagueWeeks(week: YourWeek | null): Promise<Weeks> {
   try {
     const res = await api.myWeeks();
-    return res.leagues.map((l) => ({ leagueId: l.league_id, leagueName: l.league_name, week: l.week }));
+    return {
+      leagues: res.leagues.map((l) => ({ leagueId: l.league_id, leagueName: l.league_name, week: l.week })),
+      following: res.following ?? {},
+    };
   } catch {
-    return week ? [{ leagueId: null, leagueName: null, week }] : [];
+    return { leagues: week ? [{ leagueId: null, leagueName: null, week }] : [], following: {} };
   }
+}
+
+// ActivityKit caps an update at 4 KB: at most this many league pages.
+const MAX_PAGES = 5;
+// Turning pages is native (our expo-widgets patch), from build 12. This JS
+// reaches older builds over the air too, so they get one page and no
+// button. The backend checks the same thing (device_can_page).
+const CAN_PAGE = Number(Application.nativeBuildVersion ?? 0) >= 12;
+type Page = MatchupActivityProps & { leagueId: number | null };
+
+// Mirrors the backend's paged() in app/domain/live_activity.py: the page
+// showing at the top level (so it reads like a one-league activity), and
+// every page in `pages` for the Next button to turn through.
+export function pagedProps(pages: Page[], leagueId: number | null): MatchupActivityProps | null {
+  if (pages.length === 0) return null;
+  let index = pages.findIndex((p) => p.leagueId === leagueId);
+  if (index < 0) index = Math.max(0, pages.findIndex((p) => p.state === 'live'));
+  const keep = (p: Page) => {
+    const { logoDir: _a, lastPlay: _b, moment: _c, updatedAt: _d, pages: _e, page: _f, ...rest } = p;
+    return rest;
+  };
+  return { ...pages[index], page: index, pages: pages.length > 1 && CAN_PAGE ? pages.map(keep) : null };
 }
 
 let syncing = false;
 
 /**
- * Called whenever /me/week loads. Starts, updates or ends a Live Activity
- * for each of your leagues to match. Safe to call often: unchanged
- * matchups are skipped.
+ * Called whenever /me/week loads. Starts, updates or ends the Live
+ * Activity (one, with a page per league) to match. Safe to call often:
+ * unchanged props are skipped.
  */
 export async function syncLiveActivity(week: YourWeek | null): Promise<void> {
   const f = factory();
@@ -199,11 +228,13 @@ async function sync(f: Factory, week: YourWeek | null): Promise<void> {
     return;
   }
   const map = await followedMap();
-  const wanted = new Map<number, { lw: LeagueWeek; props: MatchupActivityProps }>();
-  for (const lw of await leagueWeeks(week)) {
+  const { leagues, following } = await leagueWeeks(week);
+  const pages: Page[] = [];
+  for (const lw of leagues) {
     const props = activityPropsFor(lw.week, lw.leagueName);
-    if (props) wanted.set(props.matchupId, { lw, props });
+    if (props) pages.push({ ...props, leagueId: lw.leagueId });
   }
+  pages.splice(MAX_PAGES);
 
   // Started remotely by the backend, or after a relaunch: make sure the
   // backend has its token (and tells us what it follows).
@@ -211,66 +242,63 @@ async function sync(f: Factory, week: YourWeek | null): Promise<void> {
     if (!registered.has(a.getId())) await registerActivity(a).catch(() => {});
   }
 
-  const running = new Map<number, Activity>();
-  let unknown = 0;
-  for (const a of f.getInstances()) {
-    const follows = map[a.getId()];
-    if (!follows) {
-      unknown += 1;
-      continue;
-    }
-    const want = wanted.get(follows.matchupId);
-    // Last week's game, or a league you've left: it ends now.
-    if (!want) {
-      await a.end('immediate').catch(() => {});
-      void api.endLiveActivity({ activity_id: a.getId() }).catch(() => {});
-      delete map[a.getId()];
-      continue;
-    }
-    if (running.has(follows.matchupId)) {
-      // Two for one game: keep one.
-      await a.end('immediate').catch(() => {});
-      void api.endLiveActivity({ activity_id: a.getId() }).catch(() => {});
-      delete map[a.getId()];
-      continue;
-    }
-    running.set(follows.matchupId, a);
+  // One per phone: anything more (the per-league ones of an earlier
+  // version) ends.
+  const [current, ...extra] = f.getInstances();
+  for (const a of extra) {
+    await a.end('immediate').catch(() => {});
+    void api.endLiveActivity({ activity_id: a.getId() }).catch(() => {});
+    delete map[a.getId()];
   }
   await saveFollowed();
 
-  for (const [matchupId, { lw, props }] of wanted) {
-    const a = running.get(matchupId);
-    if (a) {
-      if (props.state === 'final') {
-        await a.end('default', props).catch(() => {});
-        delete map[a.getId()];
-        await saveFollowed();
-        continue;
-      }
-      const { updatedAt: _ignored, ...rest } = props;
-      const signature = JSON.stringify(rest);
-      if (lastSignature.get(a.getId()) === signature) continue;
-      lastSignature.set(a.getId(), signature);
-      await a.update(props).catch(() => {});
-      continue;
+  if (current) {
+    // The page it's on: what the backend says (the Next button reports
+    // there), else what we last gave it.
+    const leagueId = following[current.getId()] ?? map[current.getId()]?.leagueId ?? null;
+    const props = pagedProps(pages, leagueId);
+    if (!props) {
+      await current.end('immediate').catch(() => {});
+      void api.endLiveActivity({ activity_id: current.getId() }).catch(() => {});
+      delete map[current.getId()];
+      await saveFollowed();
+      return;
     }
-    // Only start once games are underway — not hours ahead. An activity we
-    // can't place yet may be this one, started remotely: wait for it
-    // rather than show the game twice.
-    if (props.state !== 'live' || unknown > 0) continue;
-    // Logos onto the phone first, so they're there from the first frame.
-    await syncTeamLogos([
+    if (pages.every((p) => p.state === 'final')) {
+      await current.end('default', props).catch(() => {});
+      delete map[current.getId()];
+      await saveFollowed();
+      return;
+    }
+    map[current.getId()] = { leagueId: pages[props.page ?? 0].leagueId, matchupId: props.matchupId };
+    await saveFollowed();
+    const { updatedAt: _ignored, ...rest } = props;
+    const signature = JSON.stringify(rest);
+    if (lastSignature.get(current.getId()) === signature) return;
+    lastSignature.set(current.getId(), signature);
+    await current.update(props).catch(() => {});
+    return;
+  }
+
+  // Only start once games are underway — not hours ahead — on the first
+  // league with a game on.
+  const live = pages.find((p) => p.state === 'live');
+  if (!live) return;
+  const props = pagedProps(pages, live.leagueId)!;
+  // Logos onto the phone first, so they're there from the first frame.
+  await syncTeamLogos(
+    leagues.flatMap((lw) => [
       { teamId: lw.week.team_id, url: lw.week.matchup?.my_logo_url },
       { teamId: lw.week.matchup?.opponent_team_id, url: lw.week.matchup?.opponent_logo_url },
-    ]).catch(() => {});
-    try {
-      const activity = f.start(props, `weekendleague://matchup/${props.matchupId}`);
-      const { updatedAt: _ignored, ...rest } = props;
-      lastSignature.set(activity.getId(), JSON.stringify(rest));
-      await registerActivity(activity, { leagueId: lw.leagueId, matchupId });
-    } catch {
-      // Live Activities turned off for the app in iPhone Settings, or iOS refused.
-    }
+    ]),
+  ).catch(() => {});
+  try {
+    const activity = f.start(props, `weekendleague://matchup/${props.matchupId}`);
+    const { updatedAt: _ignored, ...rest } = props;
+    lastSignature.set(activity.getId(), JSON.stringify(rest));
+    await registerActivity(activity, { leagueId: live.leagueId, matchupId: live.matchupId });
+  } catch {
+    // Live Activities turned off for the app in iPhone Settings, or iOS refused.
   }
 }
 

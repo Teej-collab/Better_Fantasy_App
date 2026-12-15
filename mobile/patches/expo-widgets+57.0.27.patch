@@ -1,0 +1,75 @@
+diff --git a/node_modules/expo-widgets/ios/Widgets/AppIntent.swift b/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
+index 972fa4f..18b9214 100644
+--- a/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
++++ b/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
+@@ -1,3 +1,4 @@
++import ActivityKit
+ import AppIntents
+ import WidgetKit
+ 
+@@ -119,6 +120,12 @@ struct LiveActivityUserInteraction: LiveActivityIntent {
+   }
+ 
+   func perform() async throws -> some IntentResult {
++    // The Weekend (2026-12-15): a "page:next" button turns the Live
++    // Activity to its next page (one per league) right here, natively, so
++    // it works with the app closed — a JS listener would miss the tap.
++    if let target, target.hasPrefix("page:"), #available(iOS 16.2, *) {
++      await LiveActivityPager.turn()
++    }
+     WidgetsEvents.shared.sendNotification(type: .userEvent, data: [
+       "source": source as Any,
+       "target": target as Any,
+@@ -128,3 +135,52 @@ struct LiveActivityUserInteraction: LiveActivityIntent {
+     return .result()
+   }
+ }
++
++// The Weekend's paged Live Activity (2026-12-15). Its props carry
++// `pages` (one matchup per league) and `page` (the one showing). Turning
++// the page bumps `page`, updates the activity at once, and tells the
++// backend which league this activity now follows, authorized by the
++// activity's own push token, so its pushes keep showing that league.
++// The backend's address comes from the app's Info.plist (WLApiBaseURL).
++@available(iOS 16.2, *)
++enum LiveActivityPager {
++  static func turn() async {
++    for activity in Activity<LiveActivityAttributes>.activities {
++      let state = activity.content.state
++      guard let data = state.props.data(using: .utf8),
++            var props = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
++            let pages = props["pages"] as? [[String: Any]],
++            pages.count > 1 else {
++        continue
++      }
++      let current = (props["page"] as? NSNumber)?.intValue ?? 0
++      let next = (current + 1) % pages.count
++      props["page"] = next
++      props["updatedAt"] = Int(Date().timeIntervalSince1970 * 1000)
++      guard let newData = try? JSONSerialization.data(withJSONObject: props),
++            let newProps = String(data: newData, encoding: .utf8) else {
++        continue
++      }
++      await activity.update(ActivityContent(
++        state: LiveActivityAttributes.ContentState(name: state.name, props: newProps),
++        staleDate: nil
++      ))
++      if let leagueId = (pages[next]["leagueId"] as? NSNumber)?.intValue, let token = activity.pushToken {
++        await report(leagueId: leagueId, token: token.reduce("") { $0 + String(format: "%02x", $1) })
++      }
++    }
++  }
++
++  private static func report(leagueId: Int, token: String) async {
++    guard let base = Bundle.main.object(forInfoDictionaryKey: "WLApiBaseURL") as? String,
++          let url = URL(string: base + "/push/live-activity/page") else {
++      return
++    }
++    var request = URLRequest(url: url)
++    request.httpMethod = "POST"
++    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
++    request.httpBody = try? JSONSerialization.data(withJSONObject: ["token": token, "league_id": leagueId])
++    request.timeoutInterval = 10
++    _ = try? await URLSession.shared.data(for: request)
++  }
++}

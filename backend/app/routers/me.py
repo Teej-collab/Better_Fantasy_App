@@ -305,7 +305,15 @@ async def weeks(request: Request):
             result = await build_your_week(conn, owner_id, active_season, lg["id"])
         if result is not None:
             out.append({"league_id": lg["id"], "league_name": lg["name"], "week": result})
-    return {"leagues": out}
+    # Which league each of your Live Activities shows: the Lock Screen's
+    # Next button turns it natively and tells the backend, so the app keeps
+    # that page instead of turning it back.
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT activity_id, league_id FROM live_activity_tokens WHERE active AND kind = 'activity' AND owner_id = $1 AND activity_id IS NOT NULL",
+            owner_id,
+        )
+    return {"leagues": out, "following": {r["activity_id"]: r["league_id"] for r in rows}}
 
 
 # Both moved to app/domain/nfl_schedule.py (2026-09) so

@@ -1,8 +1,9 @@
-import { Gauge, HStack, Image, ProgressView, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
+import { Button, Gauge, HStack, Image, ProgressView, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   activityBackgroundTint,
   aspectRatio,
   background,
+  buttonStyle,
   clipShape,
   fixedSize,
   font,
@@ -62,12 +63,28 @@ export type MatchupActivityProps = {
   lastPlay?: string | null;
   // 'td' for ~45 seconds after it, while the alert shows.
   moment?: 'td' | null;
+  // One page per league (2026-12-15): `pages` holds each league's
+  // matchup and `page` the one showing. The Next button turns `page`
+  // natively (expo-widgets patch, LiveActivityPager) — only `page`
+  // changes, so the layout draws pages[page], not the top level.
+  leagueId?: number | null;
+  page?: number | null;
+  pages?: Partial<MatchupActivityProps>[] | null;
 };
 
-const MatchupActivity = (props: MatchupActivityProps, environment: LiveActivityEnvironment) => {
+const MatchupActivity = (raw: MatchupActivityProps, environment: LiveActivityEnvironment) => {
   'widget';
   // Everything has to be declared inside this function: the bundler only
   // keeps its body.
+  // The page showing. The latest touchdown belongs to the page the
+  // backend sent it with, so it's hidden on the others.
+  const pageCount = raw.pages ? raw.pages.length : 0;
+  const pageIndex = raw.page != null && raw.pages && raw.page < raw.pages.length ? raw.page : 0;
+  const shown = pageCount > 1 && raw.pages ? raw.pages[pageIndex] : null;
+  const samePage = !shown || shown.leagueId === raw.leagueId;
+  const props: MatchupActivityProps = shown
+    ? { ...raw, ...shown, lastPlay: samePage ? raw.lastPlay : null, moment: samePage ? raw.moment : null }
+    : raw;
   const text = '#eceef1';
   const muted = '#8790a0';
   const accent = environment.isLuminanceReduced ? '#b8ffa8' : '#39ff14';
@@ -138,6 +155,25 @@ const MatchupActivity = (props: MatchupActivityProps, environment: LiveActivityE
       {fmt(value)}
     </Text>
   );
+  // Next league: turns the page on the phone itself (no app needed).
+  const nextButton =
+    pageCount > 1 ? (
+      <Button target="page:next" modifiers={[buttonStyle('plain')]}>
+        <Text
+          modifiers={[
+            font({ size: 11, weight: 'heavy' }),
+            monospacedDigit(),
+            foregroundStyle(accent),
+            padding({ horizontal: 8, vertical: 3 }),
+            background('#1d3a17'),
+            clipShape('capsule'),
+            lineLimit(1),
+            fixedSize({ horizontal: true, vertical: false }),
+          ]}>
+          {`${pageIndex + 1}/${pageCount} ›`}
+        </Text>
+      </Button>
+    ) : null;
   const oddsBar =
     props.winProbability !== null && !final ? (
       <ProgressView value={props.winProbability / 100} modifiers={[tint(myWinning ? accent : loss)]} />
@@ -192,6 +228,7 @@ const MatchupActivity = (props: MatchupActivityProps, environment: LiveActivityE
               <Text modifiers={[font({ size: 11, weight: 'heavy' }), foregroundStyle(labelColor)]}>{label}</Text>
               <Spacer />
               <Text modifiers={[font({ size: 11, weight: 'heavy' }), foregroundStyle(muted), lineLimit(1), minimumScaleFactor(0.7)]}>{heading}</Text>
+              {nextButton}
             </HStack>
             <HStack spacing={6}>
               {side(true, 32)}
@@ -269,6 +306,7 @@ const MatchupActivity = (props: MatchupActivityProps, environment: LiveActivityE
           {td ? `${props.myName} ${fmt(props.myScore)} – ${fmt(props.oppScore)}` : pre ? 'Projected' : footer}
         </Text>
         {!td ? lastPlayRow : null}
+        {!td ? nextButton : null}
       </VStack>
     ),
   };

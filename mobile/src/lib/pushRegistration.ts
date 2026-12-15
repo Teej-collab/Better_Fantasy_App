@@ -38,7 +38,9 @@ export async function registerForPush(): Promise<boolean> {
     device_id: id,
     platform: Platform.OS === 'android' ? 'android' : 'ios',
     push_token: token.data,
-    app_version: Application.nativeApplicationVersion,
+    // "1.0.0 (12)": the build number tells the backend what this phone's
+    // native code can do (build 12+ turns Live Activity pages).
+    app_version: `${Application.nativeApplicationVersion ?? '?'} (${Application.nativeBuildVersion ?? '?'})`,
     os_version: Device.osVersion,
   });
   registered = `${id}:${token.data}`;
