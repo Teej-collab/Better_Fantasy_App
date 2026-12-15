@@ -37,7 +37,10 @@ type Side = {
   name: string;
   team_name: string;
   record: string | null;
+  // A playoff game spanning weeks: score is the combined score and
+  // week_score this week's alone (2026-12-15).
   score: number;
+  week_score?: number;
   projected: number | null;
   win_probability: number | null;
   left_to_play: number;
@@ -57,6 +60,10 @@ export type MatchupCard = {
   away: Side;
   leader: "home" | "away";
   margin: number;
+  // "Semifinal · Week 1 of 2" for a playoff game spanning weeks; halftime
+  // when it has weeks to go (a finished week isn't a final).
+  round?: string | null;
+  halftime?: boolean;
   stars: { name: string; position: string; pro_team: string | null; points: number; line: string | null; headshot: string | null }[];
   bench_crime: { name: string; bench_player: string; started_player: string; points: number } | null;
   // Would the loser's bench have flipped it (backend app/domain/shoulda.py).

@@ -178,6 +178,12 @@ async def matchup_card(conn, league_id: int, ref: dict) -> dict | None:
     total = {"home": pg["home_total"], "away": pg["away_total"]} if pg else {"home": home["score"], "away": away["score"]}
     if pg:
         summary = None  # the bench verdict is one week's, not the game's
+        # The card's big numbers are the combined score (2026-12-15);
+        # this week's alone rides along as week_score.
+        for key in ("home", "away"):
+            sides[key]["week_score"] = sides[key]["score"]
+            sides[key]["score"] = round(total[key] or 0, 1)
+            sides[key]["projected"] = round(pg[f"{key}_projected_total"], 1)
     leader = home if total["home"] >= total["away"] else away
     trailer = away if leader is home else home
     stars = sorted(leader["_starters"], key=lambda p: p.get("points_scored") or 0, reverse=True)[:2]
@@ -193,6 +199,10 @@ async def matchup_card(conn, league_id: int, ref: dict) -> dict | None:
         "leader": "home" if leader is home else "away",
         "margin": round(abs(total["home"] - total["away"]), 1),
         "playoff_game": pg,
+        # "Semifinal · Week 1 of 2", and whether the game has weeks to go
+        # (a finished week of it is halftime, not a final).
+        "round": f"{pg['label']} · Week {pg['leg']} of {pg['legs']}" if pg else None,
+        "halftime": bool(pg and pg["leg"] < pg["legs"]),
         "stars": [
             {
                 "name": p["player_name"],

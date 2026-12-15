@@ -13,6 +13,15 @@ didNotPlay = true. Checked every game_alerts tick (app/scheduler.py)
 from 88 minutes before each kickoff until kickoff; once a game is
 underway didNotPlay also covers active players who haven't got in yet.
 
+ESPN's roster over-flags, though (2026-12-14, PIT @ JAX: 20 didNotPlay
+from 84 minutes out to kickoff, 15 really inactive — Bhayshul Tuten was
+called inactive and played; same for Brock Bowers on 12-13, minutes
+after ESPN's own "he's playing" push). So a player also has to be not
+ACTIVE in ESPN's fantasy player feed (public, no login), which ESPN
+flips from Questionable to ACTIVE when the lists post — the same signal
+behind ESPN's "playing" alert. If that feed can't be read, nobody is
+called inactive this tick.
+
 Each player alerts once per team per week (notification_once), and not
 at all when the pre-kickoff "listed Out" alert already went out for him
 (app/notifications/game_alerts.py).
@@ -27,6 +36,7 @@ like. Real lists run longer than the 7 a 53-man roster implies (11 and
 12 for NO @ CIN on 2026-11-29, Tee Higgins among them); a cap of 9 used
 to throw those out, so the cap now only catches a whole-roster dump.
 """
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -40,6 +50,7 @@ from app.providers.espn_http import espn_client
 
 logger = logging.getLogger(__name__)
 
+FANTASY_PLAYERS = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{season}/segments/0/leaguedefaults/3"
 CORE = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/{event}/competitions/{event}"
 WINDOW_BEFORE = timedelta(minutes=88)
 # A team's real inactive list is several players; fewer usually means
@@ -110,6 +121,31 @@ async def fetch_inactive_espn_ids(client: httpx.AsyncClient, event_id: str) -> t
             full_teams += 1
         inactive += team_inactive
     return inactive, full_teams
+
+
+async def fantasy_statuses(client: httpx.AsyncClient, season: int, espn_ids: list[int]) -> dict[int, str]:
+    """ESPN fantasy's injuryStatus for these players ("ACTIVE", "OUT",
+    "QUESTIONABLE"…). Raises if the feed can't be read."""
+    if not espn_ids:
+        return {}
+    res = await client.get(
+        FANTASY_PLAYERS.format(season=season),
+        params={"view": "kona_player_info"},
+        headers={"X-Fantasy-Filter": json.dumps({"players": {"filterIds": {"value": espn_ids}}})},
+    )
+    res.raise_for_status()
+    out = {}
+    for p in res.json().get("players", []):
+        pl = p.get("player") or {}
+        if pl.get("id") is not None:
+            out[int(pl["id"])] = (pl.get("injuryStatus") or "").upper()
+    return out
+
+
+async def confirmed_inactive(client: httpx.AsyncClient, season: int, espn_ids: list[int]) -> list[int]:
+    """The roster's didNotPlay ids, minus anyone ESPN fantasy has ACTIVE."""
+    statuses = await fantasy_statuses(client, season, espn_ids)
+    return [i for i in espn_ids if statuses.get(i) != "ACTIVE"]
 
 
 async def notify_inactive_starters(conn, season: int, week: int, espn_ids: list[int], kickoff: str) -> int:
@@ -229,14 +265,16 @@ async def check_inactives(pool, season: int, week: int, games: list[dict], now: 
             event_id = str(g.get("id"))
             try:
                 espn_ids, full_teams = await fetch_inactive_espn_ids(client, event_id)
+                flagged = len(espn_ids)
+                espn_ids = await confirmed_inactive(client, season, espn_ids)
             except Exception:
                 logger.warning("Inactives fetch failed for event %s", event_id, exc_info=True)
                 continue
             # WARNING so it reaches Railway's logs (our INFO doesn't), to
             # see when ESPN posts the lists.
             logger.warning(
-                "Inactives check event=%s (%s @ %s) kickoff_in=%s inactive=%d full_teams=%d",
-                event_id, g.get("away_team"), g.get("home_team"), _start(g) - now, len(espn_ids), full_teams,
+                "Inactives check event=%s (%s @ %s) kickoff_in=%s flagged=%d inactive=%d full_teams=%d",
+                event_id, g.get("away_team"), g.get("home_team"), _start(g) - now, flagged, len(espn_ids), full_teams,
             )
             _lists[event_id] = (espn_ids, full_teams)
             async with pool.acquire() as conn:

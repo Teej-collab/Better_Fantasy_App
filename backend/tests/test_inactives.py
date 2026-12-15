@@ -164,3 +164,32 @@ async def test_roundup_waits_for_every_game_in_the_window_or_the_hour_mark(monke
     assert calls == []
     await inactives._digests(Pool(), 2026, 6, games, NOW + timedelta(minutes=21))
     assert calls == [(inactives.window_key(NOW + timedelta(minutes=80)), [1, 2, 3, 4])]
+
+
+class FantasyClient:
+    def __init__(self, statuses, fail=False):
+        self.statuses, self.fail = statuses, fail
+
+    async def get(self, url, params=None, headers=None):
+        if self.fail:
+            raise RuntimeError("ESPN down")
+
+        class R(FakeResponse):
+            def raise_for_status(self):
+                pass
+
+        return R({"players": [{"player": {"id": i, "injuryStatus": s}} for i, s in self.statuses.items()]})
+
+
+async def test_espn_has_him_active_so_he_isnt_inactive():
+    # PIT @ JAX, 2026-12-14: Tuten (4882093) was in ESPN's didNotPlay but
+    # ESPN fantasy had him ACTIVE, and he played. Washington really sat.
+    client = FantasyClient({4882093: "ACTIVE", 4432620: "QUESTIONABLE", 1: "OUT"})
+    assert await inactives.confirmed_inactive(client, 2026, [4882093, 4432620, 1]) == [4432620, 1]
+
+
+async def test_no_fantasy_feed_means_nobody_is_called_inactive():
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        await inactives.confirmed_inactive(FantasyClient({}, fail=True), 2026, [1])

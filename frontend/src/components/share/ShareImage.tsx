@@ -161,13 +161,22 @@ function Matchup({ c, fmt, league, assets }: { c: MatchupCard; fmt: ShareFormat;
   const u = unit(fmt);
   const lead = c[c.leader];
   const sides = [c.home, c.away];
+  // A playoff game spanning weeks shows its combined score; a finished
+  // week that isn't its last is halftime, not a final (2026-12-15).
+  const weekTag = c.round ?? `Week ${c.week}`;
   const right =
-    c.status === "live" ? <Live u={u}>Live · Week {c.week}</Live> : <Label u={u} color={GREEN}>{`Week ${c.week}${c.status === "final" ? " · Final" : ""}`}</Label>;
+    c.status === "live" ? (
+      <Live u={u}>{`Live · ${weekTag}`}</Live>
+    ) : (
+      <Label u={u} color={GREEN}>{`${weekTag}${c.status === "final" ? (c.halftime ? " · Halftime" : " · Final") : ""}`}</Label>
+    );
   const kicker =
     c.status === "final"
       ? c.margin === 0
         ? "Dead even"
-        : `${lead.name} wins by ${fmtScore(c.margin)}`
+        : c.halftime
+          ? `${lead.name} leads by ${fmtScore(c.margin)} at the half`
+          : `${lead.name} wins by ${fmtScore(c.margin)}`
       : c.status === "live"
         ? "Sweating it out"
         : c.rivalry ?? (c.is_playoff ? "Playoffs" : "Game day");
@@ -196,6 +205,9 @@ function Matchup({ c, fmt, league, assets }: { c: MatchupCard; fmt: ShareFormat;
               </div>
               <div style={{ display: "flex", fontFamily: ANTON, fontSize: u(21), textTransform: "uppercase", marginTop: u(8), color: leading ? CREAM : SOFT }}>{s.team_name}</div>
               <div style={{ display: "flex", fontSize: u(13), color: FAINT }}>{[s.name, s.record].filter(Boolean).join(" · ")}</div>
+              {c.round && s.week_score !== undefined && s.week_score !== s.score && (
+                <div style={{ display: "flex", fontSize: u(13), color: FAINT }}>{`This week ${fmtScore(s.week_score)}`}</div>
+              )}
             </Col>
           );
         })}
@@ -206,7 +218,7 @@ function Matchup({ c, fmt, league, assets }: { c: MatchupCard; fmt: ShareFormat;
             <div style={{ display: "flex", width: `${c.home.win_probability}%`, backgroundImage: `linear-gradient(90deg, ${ORANGE}, ${GREEN})` }} />
           </div>
           <Row style={{ justifyContent: "space-between", fontSize: u(12), color: FAINT }}>
-            <div style={{ display: "flex" }}>{`${Math.round(c.home.win_probability)}% to win`}</div>
+            <div style={{ display: "flex" }}>{`${Math.round(c.home.win_probability)}% to ${c.round ? "advance" : "win"}`}</div>
             <div style={{ display: "flex" }}>{`${c.home.left_to_play} left · ${c.away.left_to_play} left`}</div>
           </Row>
         </Col>

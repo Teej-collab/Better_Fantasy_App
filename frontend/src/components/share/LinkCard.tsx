@@ -34,14 +34,21 @@ function partsFor(data: ShareData): LinkCardParts {
   switch (data.kind) {
     case "matchup": {
       const c = data.card;
-      const tag = c.status === "final" ? `Final · Week ${c.week}` : c.status === "live" ? `Live · Week ${c.week}` : `Week ${c.week}`;
+      // A playoff game spanning weeks: its round, and halftime rather than final.
+      const weekTag = c.round ?? `Week ${c.week}`;
+      const tag = c.status === "final" ? `${c.halftime ? "Halftime" : "Final"} · ${weekTag}` : c.status === "live" ? `Live · ${weekTag}` : weekTag;
       const lead = c.leader === "home" ? c.home : c.away;
       const wp = lead.win_probability;
       return {
-        eyebrow: `${c.is_playoff ? "Playoffs · " : ""}${tag}${c.rivalry ? ` · ${c.rivalry}` : ""}`,
+        eyebrow: `${c.is_playoff && !c.round ? "Playoffs · " : ""}${tag}${c.rivalry ? ` · ${c.rivalry}` : ""}`,
         title: `${c.home.name} v ${c.away.name}`,
         detail: `${c.home.team_name} ${c.home.record ?? ""} · ${c.away.team_name} ${c.away.record ?? ""}`,
-        heroLabel: c.status === "final" ? `${lead.name} by ${one(c.margin)}` : wp !== null ? `${lead.name} · ${Math.round(wp)}% to win` : "Score",
+        heroLabel:
+          c.status === "final"
+            ? `${lead.name} ${c.halftime ? "leads " : ""}by ${one(c.margin)}`
+            : wp !== null
+              ? `${lead.name} · ${Math.round(wp)}% to ${c.round ? "advance" : "win"}`
+              : "Score",
         hero: (
           <div style={{ display: "flex", alignItems: "baseline", gap: 26 }}>
             <span style={{ color: c.leader === "home" ? LAMP : INK2 }}>{one(c.home.score)}</span>
