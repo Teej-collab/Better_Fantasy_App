@@ -181,9 +181,9 @@ async def trigger_playoff_bracket_generation(request: Request, league_id: int = 
 @router.post("/playoffs/resolve")
 async def trigger_playoff_resolution(request: Request, league_id: int = DEFAULT_LEAGUE_ID):
     """Manual trigger for app/domain/playoffs.py's
-    resolve_ready_playoff_matchups — same check the scheduled weekly-
-    compute job already runs automatically right after real scores land
-    (app/scheduler.py's _run_weekly_compute_job), on demand. Idempotent:
+    resolve_ready_playoff_matchups — same check the week flip runs
+    automatically (app/scheduler.py), on demand. Only games whose last
+    week has flipped are decided. Idempotent:
     a bracket node that isn't ready yet, or is already resolved, is
     just skipped."""
     payload = _require_session(request)

@@ -194,11 +194,24 @@ async def _score_playoff_week(pool, week, home_team_id, away_team_id, home_score
         )
 
 
+async def _flip_to(pool, week):
+    """league_state.current_week = week: every earlier week has flipped
+    (resolve_ready_playoff_matchups decides only games whose last week
+    has)."""
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "INSERT INTO league_state (season, current_week) VALUES ($1, $2) "
+            "ON CONFLICT (season) DO UPDATE SET current_week = EXCLUDED.current_week",
+            TEST_SEASON, week,
+        )
+
+
 async def test_resolve_ready_playoff_matchups_waits_for_all_weeks_scored(pool):
     team_1, team_2, team_3, team_4 = await _four_team_bracket_fixture(pool)
     await _set_playoff_settings(pool, playoff_team_count=4, weeks_per_matchup=2)
     async with pool.acquire() as conn:
         await playoffs.generate_playoff_bracket(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    await _flip_to(pool, 99)
 
     await _score_playoff_week(pool, 3, team_1, team_4, 100, 90)  # only week 3 of 2 scored so far
 
@@ -212,6 +225,7 @@ async def test_resolve_ready_playoff_matchups_resolves_on_aggregate_score(pool):
     await _set_playoff_settings(pool, playoff_team_count=4, weeks_per_matchup=2)
     async with pool.acquire() as conn:
         await playoffs.generate_playoff_bracket(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    await _flip_to(pool, 99)
 
     # team_1 (home both weeks) beats team_4 in aggregate: 100+100=200 vs 90+80=170.
     await _score_playoff_week(pool, 3, team_1, team_4, 100, 90)
@@ -232,6 +246,7 @@ async def test_resolve_ready_playoff_matchups_tie_goes_to_better_seed(pool):
     await _set_playoff_settings(pool, playoff_team_count=4, weeks_per_matchup=1)
     async with pool.acquire() as conn:
         await playoffs.generate_playoff_bracket(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    await _flip_to(pool, 99)
 
     await _score_playoff_week(pool, 3, team_1, team_4, 100, 100)  # exact tie
 
@@ -249,6 +264,7 @@ async def test_resolve_ready_playoff_matchups_advances_winner_to_next_round(pool
     await _set_playoff_settings(pool, playoff_team_count=4, weeks_per_matchup=1)
     async with pool.acquire() as conn:
         await playoffs.generate_playoff_bracket(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    await _flip_to(pool, 99)
 
     # Semifinal 1 (slot 0): team_1 beats team_4.
     await _score_playoff_week(pool, 3, team_1, team_4, 100, 90)
@@ -291,11 +307,40 @@ async def test_resolve_ready_playoff_matchups_advances_winner_to_next_round(pool
     assert {final_week_row["home_team_id"], final_week_row["away_team_id"]} == {team_1, team_2}
 
 
+async def test_resolve_waits_for_the_last_week_to_flip(pool):
+    """2026-12-17: live scoring writes a week's scores from its first
+    kickoff, so week 2 of a two-week semifinal had scores Thursday night
+    and the game was decided on week 1 alone. Scored isn't over: the
+    game waits until its last week has flipped."""
+    team_1, team_2, team_3, team_4 = await _four_team_bracket_fixture(pool)
+    await _set_playoff_settings(pool, playoff_team_count=4, weeks_per_matchup=2)
+    async with pool.acquire() as conn:
+        await playoffs.generate_playoff_bracket(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    # Week 3 is done; week 4 (the game's last) is live with early points.
+    await _score_playoff_week(pool, 3, team_1, team_4, 120, 90)
+    await _score_playoff_week(pool, 4, team_1, team_4, 10, 35)
+    await _flip_to(pool, 4)
+    async with pool.acquire() as conn:
+        assert await playoffs.resolve_ready_playoff_matchups(conn, TEST_SEASON, DEFAULT_LEAGUE_ID) == []
+        final = await conn.fetchrow(
+            "SELECT team_a_id, team_b_id FROM playoff_bracket_matchups WHERE season = $1 AND code = 'F'", TEST_SEASON
+        )
+    assert (final["team_a_id"], final["team_b_id"]) == (None, None)
+
+    # Week 4 finishes (team_4 comes back, 190 to 180) and flips.
+    await _score_playoff_week(pool, 4, team_1, team_4, 60, 100)
+    await _flip_to(pool, 5)
+    async with pool.acquire() as conn:
+        resolved = await playoffs.resolve_ready_playoff_matchups(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    assert [r["winner_team_id"] for r in resolved if r["code"] == "SF1"] == [team_4]
+
+
 async def test_resolve_ready_playoff_matchups_is_idempotent(pool):
     team_1, team_2, team_3, team_4 = await _four_team_bracket_fixture(pool)
     await _set_playoff_settings(pool, playoff_team_count=4, weeks_per_matchup=1)
     async with pool.acquire() as conn:
         await playoffs.generate_playoff_bracket(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    await _flip_to(pool, 99)
 
     await _score_playoff_week(pool, 3, team_1, team_4, 100, 90)
     async with pool.acquire() as conn:
@@ -398,6 +443,7 @@ async def test_ladder_sends_losers_to_the_toilet_bowl(pool):
     seeds = await _seeds(pool)
     async with pool.acquire() as conn:
         await playoffs.generate_playoff_bracket(conn, TEST_SEASON, DEFAULT_LEAGUE_ID)
+    await _flip_to(pool, 99)
     # GmC3: 9 beats 10. GmC4: 12 upsets 11.
     await _score_playoff_week(pool, 2, seeds[9], seeds[10], 120, 100)
     await _score_playoff_week(pool, 2, seeds[11], seeds[12], 90, 110)

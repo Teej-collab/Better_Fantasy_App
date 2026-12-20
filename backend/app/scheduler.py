@@ -127,12 +127,9 @@ provider and writing to whatever DATABASE_URL happens to be configured:
   into this league's fantasy points now that scoring is computed
   in-app instead of copied from ESPN. There's also a manual
   POST /admin/weekly-compute trigger, matching /admin/sync/live's
-  pattern, for testing without waiting on a live game. Immediately
-  after each real compute, also checks app/domain/playoffs.py's
-  resolve_ready_playoff_matchups (best-effort, same flag) — the
-  natural moment to see whether a just-scored week completes some
-  playoff bracket node, now that the bracket itself is generated
-  in-app (app/domain/playoffs.py) instead of read from ESPN.
+  pattern, for testing without waiting on a live game. Playoff games
+  are NOT decided here (a live week's scores aren't final): app/domain/
+  playoffs.py's resolve_ready_playoff_matchups runs at the week flip.
 - Waiver processing (ENABLE_WAIVER_PROCESSING_SCHEDULER): resolves this
   league's real 1-day waiver period (app/domain/waivers.py, matching
   the commissioner's actual ESPN settings — priority-order waivers,
@@ -620,6 +617,19 @@ async def _run_week_settlement_job():
             logger.exception(
                 "Power rank lock failed (season=%s week=%s league_id=%s)", season, settle_week, league_id
             )
+
+    # A playoff game is decided only once its last week has flipped
+    # (resolve_ready_playoff_matchups checks league_state.current_week),
+    # so the flip is when it's decided and the next round is written.
+    for row in league_rows:
+        league_id = row["league_id"]
+        try:
+            async with pool.acquire() as conn:
+                resolved = await resolve_ready_playoff_matchups(conn, season, league_id)
+            if resolved:
+                logger.info("Playoff bracket resolved at the flip (season=%s league_id=%s): %s", season, league_id, resolved)
+        except Exception:
+            logger.exception("Playoff bracket resolution failed (season=%s league_id=%s)", season, league_id)
 
     # The regular season's last flip seeds the playoff bracket by itself
     # (app/domain/playoffs.py's generate_bracket_if_due) — a no-op every
@@ -1178,22 +1188,6 @@ async def _run_weekly_compute_job():
         except Exception:
             logger.exception("Weekly compute failed: season=%s week=%s league_id=%s", season, week, league_id)
             continue
-
-        # Real scores for this league's week just landed — this is the
-        # natural place to check whether any of its playoff bracket
-        # nodes (app/domain/playoffs.py) are now fully scored and ready
-        # to resolve. A no-op most weeks/leagues (no bracket generated
-        # yet, or nothing ready); best-effort so a playoff-resolution
-        # failure never breaks the compute step above.
-        try:
-            async with pool.acquire() as conn:
-                resolved = await resolve_ready_playoff_matchups(conn, season, league_id)
-            if resolved:
-                logger.info("Playoff bracket resolved (season=%s league_id=%s): %s", season, league_id, resolved)
-        except Exception:
-            logger.exception(
-                "Playoff bracket resolution failed (season=%s week=%s league_id=%s)", season, week, league_id
-            )
         league_seconds[league_id] = round(time.monotonic() - league_started, 1)
 
     # In-game injuries were just recorded by the compute above

@@ -43,9 +43,11 @@ Two entry points:
 
 - resolve_ready_playoff_matchups: called after every real scoring
   compute (wired into app/scheduler.py's weekly-compute job, right
-  after weekly_stats.compute_and_store_week) — finds every bracket
-  node whose two teams are known, isn't resolved yet, and whose linked
-  matchups rows are all fully scored; sums each side's real points
+  after weekly_stats.compute_and_store_week, and at the week flip) —
+  finds every bracket node whose two teams are known, isn't resolved
+  yet, and whose weeks have all flipped (league_state.current_week is
+  past its last week — a live week has scores from its first kickoff,
+  so "every week has a score" is not "every week is over"); sums each side's real points
   across weeks_per_matchup weeks, sets the winner (ties go to the
   better seed — team_a, by construction — a real, disclosed tiebreak
   rather than an unhandled edge case), and — if that winner completes
@@ -409,9 +411,19 @@ async def generate_bracket_if_due(conn, season: int, finished_week: int, league_
 
 
 async def resolve_ready_playoff_matchups(conn, season: int, league_id: int = DEFAULT_LEAGUE_ID) -> list[dict]:
-    """Decides every game whose weeks are all scored, then fills each
+    """Decides every game whose weeks are all over, then fills each
     game fed by its winner or loser (bracket_spec's sources), writing
-    that game's matchup weeks once both its teams are known."""
+    that game's matchup weeks once both its teams are known.
+
+    "Over" means the week has flipped (league_state.current_week is past
+    the game's last week — the flip waits for stat corrections), not
+    that every week has a score: live scoring writes a week's scores
+    from its first kickoff. 2026-12-17: Thursday night's first week-15
+    points decided every two-week semifinal on week 14 alone, filled
+    the final from it, and every game showed 0% / 100%."""
+    current_week = await conn.fetchval("SELECT current_week FROM league_state WHERE season = $1", season)
+    if current_week is None:
+        return []
     settings = await get_playoff_settings(conn, season, league_id)
     weeks_per_matchup = settings["weeks_per_matchup"]
     team_count = settings["playoff_team_count"]
@@ -434,11 +446,13 @@ async def resolve_ready_playoff_matchups(conn, season: int, league_id: int = DEF
     resolved = []
     for node in pending:
         scores = await conn.fetch(
-            "SELECT home_score, away_score FROM matchups WHERE playoff_bracket_matchup_id = $1",
+            "SELECT week, home_score, away_score FROM matchups WHERE playoff_bracket_matchup_id = $1",
             node["id"],
         )
         if len(scores) < weeks_per_matchup or any(r["home_score"] is None or r["away_score"] is None for r in scores):
             continue  # not every real week has a score in yet
+        if max(r["week"] for r in scores) >= current_week:
+            continue  # its last week is still being played (or not yet flipped)
 
         team_a_total = sum(r["home_score"] for r in scores)
         team_b_total = sum(r["away_score"] for r in scores)
